@@ -1,0 +1,2 @@
+{ "name": "PhoneLight", "short_name": "PhoneLight", "start_url": "/", "display": "fullscreen",
+  "background_color": "#000000", "theme_color": "#000000", "orientation": "any" }

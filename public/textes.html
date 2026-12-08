@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✎</text></svg>">
+<title>PhoneLight — Textes</title>
+<!--
+  Éditeur de textes de PhoneLight (mini CMS), adresse : http://IP:8080/textes
+  Trois onglets :
+   1. Participants : textes vus par le public sur son téléphone (index.html).
+   2. Page Live    : textes de la tablette régisseur / client (live.html).
+      → Ces deux onglets enregistrent dans le serveur (data/show.json, rubrique "texts").
+        La liste des textes et leurs valeurs par défaut sont dans texts.js.
+        Les téléphones et tablettes connectés sont mis à jour immédiatement.
+   3. Page web     : n'importe quelle page HTML (par ex. la page de présentation du site).
+      → Tout se passe dans le navigateur : on ouvre le fichier, on modifie les textes,
+        puis on l'enregistre (sur place avec Chrome / Edge, sinon en le téléchargeant).
+  Dans chaque onglet, l'aperçu de droite est cliquable : un clic sur un texte ouvre le champ correspondant.
+  Raccourci : Cmd/Ctrl + S pour enregistrer.
+-->
+<style>
+  :root { --bg:#0e1014; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a; --text:#e8eaf0; --dim:#8b92a3; --acc:#ffcc33; --ok:#4cd27a; --warn:#ff9f43; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; display:flex; flex-direction:column; }
+  button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#3b4250; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--acc); color:#000; border-color:var(--acc); font-weight:700; }
+  button.sm { padding:3px 8px; font-size:12px; }
+  input[type=text], input[type=url], input[type=password], textarea, .rich { width:100%; background:#0b0d11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  textarea { resize:vertical; min-height:64px; }
+  input:focus, textarea:focus, .rich:focus { outline:none; border-color:var(--acc); box-shadow:0 0 0 2px rgba(255,204,51,.18); }
+  code { background:var(--panel2); padding:1px 5px; border-radius:4px; font-size:12px; }
+  .hint { color:var(--dim); font-size:12px; }
+
+  /* ----- En-tête ----- */
+  header { display:flex; align-items:center; gap:10px; padding:10px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; white-space:nowrap; }
+  nav { display:flex; gap:4px; }
+  nav button { background:transparent; border-color:transparent; color:var(--dim); }
+  nav button.on { background:var(--panel2); color:var(--text); border-color:var(--line); }
+  nav button .dot { display:none; width:7px; height:7px; border-radius:50%; background:var(--warn); margin-left:6px; vertical-align:middle; }
+  nav button.dirty .dot { display:inline-block; }
+  .sp { flex:1; }
+  #saveState { font-size:13px; color:var(--dim); white-space:nowrap; }
+  #saveState.dirty { color:var(--warn); }
+  #saveState.ok { color:var(--ok); }
+  #saveState.err { color:var(--err); }
+
+  /* ----- Mise en page : champs à gauche, aperçu à droite ----- */
+  .tab { display:none; flex:1; min-height:0; }
+  .tab.on { display:grid; grid-template-columns:minmax(380px, 560px) minmax(0, 1fr); }
+  .fields { overflow-y:auto; padding:16px 18px 80px; border-right:1px solid var(--line); scrollbar-width:thin; }
+  .previewCol { display:flex; flex-direction:column; min-height:0; padding:12px 16px; gap:10px; }
+  .screens { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .screens button { font-size:12px; padding:4px 10px; border-radius:99px; }
+  .screens button.on { background:var(--acc); color:#000; border-color:var(--acc); font-weight:700; }
+  .stageBox { flex:1; min-height:0; position:relative; display:flex; align-items:flex-start; justify-content:center; overflow:hidden; }
+  .device { position:absolute; top:0; transform-origin:top center; border-radius:34px; border:10px solid #2b2f3a; background:#000; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .device iframe { width:100%; height:100%; border:0; display:block; background:#000; }
+  .device.tablet { border-radius:22px; }
+
+  /* ----- Champs ----- */
+  .group { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+  .group > h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .group > h2 .cnt { font-weight:400; text-transform:none; letter-spacing:0; }
+  .field { padding:9px 10px; margin:0 -10px; border-radius:10px; transition:background .3s; }
+  .field + .field { margin-top:2px; }
+  .field.flash { background:rgba(255,204,51,.12); }
+  .field .lab { display:flex; align-items:center; gap:8px; margin-bottom:5px; font-weight:600; font-size:13px; }
+  .field .lab .tag { font-weight:400; font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:99px; padding:0 7px; }
+  .field .lab .mod { display:none; width:7px; height:7px; border-radius:50%; background:var(--warn); flex:0 0 auto; }
+  .field.changed .lab .mod { display:inline-block; }
+  .field .lab .sp { flex:1; }
+  .field .tools { display:flex; gap:6px; align-items:center; margin-top:5px; }
+  .field .tools .count { margin-left:auto; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .field .tools .count.over { color:var(--err); }
+  .field .reset { display:none; }
+  .field.custom .reset { display:inline-block; }
+  .field .links { display:flex; flex-direction:column; gap:5px; margin-top:6px; }
+  .field .links label { display:flex; gap:8px; align-items:center; font-size:12px; color:var(--dim); }
+  .field .links input { font-size:12px; padding:5px 8px; }
+  .rich { min-height:38px; white-space:pre-wrap; word-break:break-word; }
+  .rich.multi { min-height:60px; }
+
+  /* ----- Page web : écran d'ouverture ----- */
+  #webEmpty { grid-column:1 / -1; display:flex; align-items:center; justify-content:center; padding:30px; }
+  .drop { max-width:620px; width:100%; text-align:center; border:2px dashed #3a4050; border-radius:18px; padding:42px 30px; background:var(--panel); }
+  .drop.over { border-color:var(--acc); background:#1d1f17; }
+  .drop h2 { margin:0 0 6px; font-size:20px; }
+  .drop p { color:var(--dim); margin:6px 0; }
+  .drop .row { display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap; }
+  #webBar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-bottom:10px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+  #webBar b { font-size:15px; word-break:break-all; }
+  #webSearch { margin-bottom:12px; }
+  .field.hide { display:none; }
+  .group.hide { display:none; }
+
+  /* ----- Connexion ----- */
+  #login { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:50; }
+  #login form { width:300px; display:flex; flex-direction:column; gap:10px; }
+  #login h1 { margin:0 0 6px; font-size:20px; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#2b3140; padding:9px 16px; border-radius:9px; display:none; z-index:60; box-shadow:0 6px 24px rgba(0,0,0,.4); }
+
+  @media (max-width: 980px) {
+    .tab.on { grid-template-columns:1fr; grid-template-rows:auto 60vh; }
+    .fields { border-right:0; border-bottom:1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <form id="loginForm" onsubmit="return false">
+    <h1>✎ PhoneLight — Textes</h1>
+    <input type="password" id="pw" placeholder="Mot de passe de la régie" autofocus autocomplete="current-password">
+    <button class="primary" type="submit">Entrer</button>
+    <div class="hint" id="loginErr" style="color:var(--err)"></div>
+  </form>
+</div>
+
+<header>
+  <h1>✎ Textes</h1>
+  <nav id="tabs">
+    <button data-tab="phone" class="on">📱 Participants<span class="dot"></span></button>
+    <button data-tab="live">📟 Page Live<span class="dot"></span></button>
+    <button data-tab="web">🌐 Page web<span class="dot"></span></button>
+  </nav>
+  <span class="sp"></span>
+  <span id="saveState"></span>
+  <button id="revertBtn" title="Revenir aux textes enregistrés">↺ Annuler les modifications</button>
+  <button id="saveBtn" class="primary" title="Cmd/Ctrl + S">💾 Enregistrer</button>
+</header>
+
+<!-- ============ 1. Participants ============ -->
+<div class="tab on" id="tab-phone">
+  <div class="fields" id="fields-phone">
+    <p class="hint" style="margin-top:0">Ce que voit le public sur son téléphone. À l'enregistrement, <b>les téléphones déjà connectés se mettent à jour tout de suite</b>. Un champ vide reprend le texte d'origine. Dans les textes longs : <code>**mot**</code> = gras, Entrée = retour à la ligne.</p>
+  </div>
+  <div class="previewCol">
+    <div class="screens" id="screens-phone"></div>
+    <div class="stageBox" id="stage-phone"></div>
+  </div>
+</div>
+
+<!-- ============ 2. Page Live ============ -->
+<div class="tab" id="tab-live">
+  <div class="fields" id="fields-live">
+    <p class="hint" style="margin-top:0">Textes de la page <code>/live</code> (tablette du régisseur ou du client). Les tablettes connectées se mettent à jour tout de suite.</p>
+  </div>
+  <div class="previewCol">
+    <div class="screens" id="screens-live"></div>
+    <div class="stageBox" id="stage-live"></div>
+  </div>
+</div>
+
+<!-- ============ 3. Page web (n'importe quel fichier HTML) ============ -->
+<div class="tab" id="tab-web">
+  <div id="webEmpty">
+    <div class="drop" id="drop">
+      <h2>🌐 Modifier une page web</h2>
+      <p>Glisse ici ta page HTML (par exemple la page de présentation de PhoneLight pour ton site), ou ouvre-la.</p>
+      <p class="hint">Tous les titres, paragraphes, boutons, liens et le référencement (titre de l'onglet, description Google) deviennent modifiables. Le fichier n'est pas envoyé au serveur : tout se fait dans ce navigateur.</p>
+      <div class="row">
+        <button class="primary" id="openBtn">📂 Ouvrir une page HTML…</button>
+        <button id="draftBtn" hidden></button>
+      </div>
+      <p class="hint" id="fsHint" style="margin-top:14px"></p>
+      <input type="file" id="fileInput" accept=".html,.htm,text/html" hidden>
+    </div>
+  </div>
+  <div class="fields" id="fields-web" hidden>
+    <div id="webBar">
+      <b id="webName"></b><span class="sp"></span>
+      <button class="sm" id="saveAsBtn">Enregistrer sous…</button>
+      <button class="sm" id="closeBtn">Fermer</button>
+    </div>
+    <input type="text" id="webSearch" placeholder="🔎 Chercher un texte…">
+    <div id="webGroups"></div>
+  </div>
+  <div class="previewCol" id="webPreviewCol" hidden>
+    <div class="screens"><span class="hint">Aperçu : clique sur un texte pour le modifier. Les liens et boutons ne réagissent pas ici.</span><span class="sp"></span>
+      <button class="sm" id="webWidthBtn">💻 Ordinateur</button></div>
+    <div class="stageBox" id="stage-web"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="/texts.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = PLTexts.esc;
+  const toast = (msg, ms = 2600) => { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', ms); };
+  let password = '';
+  let currentTab = 'phone';
+
+  // =====================================================================================
+  // Connexion : même mot de passe que la régie (vérifié sur une route protégée du serveur)
+  // =====================================================================================
+  async function checkPassword(pw) {
+    try { const r = await fetch('/api/media', { headers: { 'x-admin-password': pw } }); return r.ok; } catch { return false; }
+  }
+  async function login(pw) {
+    if (!(await checkPassword(pw))) { $('loginErr').textContent = pw ? 'Mot de passe incorrect' : ''; return false; }
+    password = pw; try { sessionStorage.setItem('pl_pw', pw); } catch {}
+    $('login').style.display = 'none';
+    await loadAppTexts();
+    return true;
+  }
+  $('loginForm').onsubmit = () => { login($('pw').value); return false; };
+  try { const saved = sessionStorage.getItem('pl_pw'); if (saved) login(saved); } catch {}
+
+  // =====================================================================================
+  // Onglets + barre d'enregistrement commune
+  // Chaque onglet fournit : isDirty(), count(), save(), revert(). La barre du haut agit sur l'onglet affiché.
+  // =====================================================================================
+  const ctx = {};
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+    currentTab = b.dataset.tab;
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + currentTab));
+    refreshBar(); fitAll();
+  });
+  function refreshBar(msg, cls) {
+    const c = ctx[currentTab];
+    const n = c ? c.count() : 0;
+    const st = $('saveState');
+    if (msg) { st.textContent = msg; st.className = cls || ''; }
+    else if (currentTab === 'web' && !webDoc) { st.textContent = ''; st.className = ''; }
+    else if (n) { st.textContent = `● ${n} modification${n > 1 ? 's' : ''} non enregistrée${n > 1 ? 's' : ''}`; st.className = 'dirty'; }
+    else { st.textContent = '✓ Tout est enregistré'; st.className = 'ok'; }
+    $('saveBtn').disabled = !c || (!n && !(currentTab === 'web' && webDoc && !webHandle));
+    $('revertBtn').disabled = !n;
+    // Le bouton de la page web change de nom selon ce que le navigateur sait faire
+    $('saveBtn').textContent = currentTab === 'web' && webDoc && !webHandle ? '⬇ Télécharger la page' : '💾 Enregistrer';
+    for (const k of Object.keys(ctx)) document.querySelector(`#tabs [data-tab="${k}"]`).classList.toggle('dirty', ctx[k].count() > 0);
+  }
+  $('saveBtn').onclick = () => ctx[currentTab] && ctx[currentTab].save();
+  $('revertBtn').onclick = () => {
+    if (ctx[currentTab] && confirm('Annuler toutes les modifications non enregistrées de cet onglet ?')) ctx[currentTab].revert();
+  };
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('saveBtn').disabled) $('saveBtn').click(); }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (Object.values(ctx).some(c => c.count() > 0)) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // =====================================================================================
+  // Aperçu dans un faux appareil, mis à l'échelle pour tenir dans la colonne de droite
+  // =====================================================================================
+  const devices = {};   // tab → { box, el, w, h }
+  function makeDevice(tab, w, h, cls) {
+    const box = $('stage-' + tab);
+    box.innerHTML = '';
+    const el = document.createElement('div'); el.className = 'device ' + (cls || '');
+    const frame = document.createElement('iframe');
+    el.append(frame); box.append(el);
+    devices[tab] = { box, el, frame, w, h };
+    fit(tab);
+    return frame;
+  }
+  function fit(tab) {
+    const d = devices[tab]; if (!d) return;
+    const bw = d.box.clientWidth, bh = d.box.clientHeight;
+    if (!bw || !bh) return;
+    const border = 20;
+    const scale = Math.min(1, bw / (d.w + border), bh / (d.h + border));
+    Object.assign(d.el.style, { width: d.w + border + 'px', height: d.h + border + 'px', transform: `scale(${scale})`, left: `calc(50% - ${(d.w + border) / 2}px)` });
+  }
+  const fitAll = () => Object.keys(devices).forEach(fit);
+  window.addEventListener('resize', fitAll);
+  if (window.ResizeObserver) new ResizeObserver(fitAll).observe(document.body);
+
+  // =====================================================================================
+  // 1 + 2. Textes des pages Participants et Live (enregistrés dans le serveur)
+  // =====================================================================================
+  let saved = {};        // textes tels qu'enregistrés sur le serveur (seulement les modifiés + zone.title)
+  const draft = {};      // texte en cours d'édition pour chaque clé
+  const fieldEls = {};   // clé → élément .field
+  const valueOf = (k) => (typeof saved[k] === 'string' && saved[k].trim() !== '' ? saved[k] : PLTexts.BY_KEY[k].def);
+  const keysOf = (page) => PLTexts.SCHEMA.filter(g => g.page === page).flatMap(g => g.items.map(i => i.key));
+  const SCREENS = {
+    phone: [['join', 'Accueil'], ['zone', 'Choix de zone'], ['winner', 'Gagnant'], ['status', 'Reconnexion'], ['tip', 'Conseil']],
+    live: [['login', 'Code PIN'], ['app', 'Grille'], ['empty', 'Grille vide']],
+  };
+  const frames = {}, screenNow = {};
+
+  async function loadAppTexts() {
+    try { const r = await fetch('/api/texts', { cache: 'no-store' }); saved = (await r.json()).texts || {}; }
+    catch { toast('Impossible de lire les textes du serveur'); }
+    for (const k of Object.keys(PLTexts.BY_KEY)) draft[k] = valueOf(k);
+    buildAppFields('phone'); buildAppFields('live');
+    frames.phone = makeDevice('phone', 390, 800);
+    frames.live = makeDevice('live', 1180, 820, 'tablet');
+    setScreen('phone', 'join'); setScreen('live', 'app');
+    refreshBar();
+  }
+
+  // Construit les champs d'une page à partir de la liste de texts.js
+  function buildAppFields(page) {
+    const box = $('fields-' + page);
+    box.querySelectorAll('.group').forEach(g => g.remove());
+    for (const g of PLTexts.SCHEMA.filter(x => x.page === page)) {
+      const sec = document.createElement('section'); sec.className = 'group';
+      sec.innerHTML = `<h2>${esc(g.group)}</h2>`;
+      for (const it of g.items) sec.append(appField(page, g, it));
+      box.append(sec);
+    }
+    // Choix de l'écran montré dans l'aperçu
+    const sc = $('screens-' + page);
+    sc.innerHTML = '<span class="hint">Écran :</span>';
+    for (const [id, label] of SCREENS[page]) {
+      const b = document.createElement('button'); b.textContent = label; b.dataset.screen = id;
+      b.onclick = () => setScreen(page, id); sc.append(b);
+    }
+  }
+  function appField(page, group, it) {
+    const f = document.createElement('div'); f.className = 'field'; f.dataset.key = it.key;
+    const long = it.rich || (it.max || 0) > 100;
+    f.innerHTML = `<div class="lab"><span class="mod" title="Modifié, pas encore enregistré"></span><span>${esc(it.label)}</span>${it.rich ? '<span class="tag">**gras** · Entrée = à la ligne</span>' : ''}<span class="sp"></span>
+        <button class="sm reset" title="Remettre le texte d'origine">↺ Texte d'origine</button></div>
+      ${long ? '<textarea rows="3"></textarea>' : '<input type="text">'}
+      <div class="tools">${it.rich ? '<button class="sm bold" title="Mettre la sélection en gras"><b>G</b> gras</button>' : ''}${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''}<span class="count"></span></div>`;
+    const input = f.querySelector('input, textarea');
+    input.value = draft[it.key];
+    input.placeholder = it.def.replace(/\n/g, ' ');
+    if (it.max) input.maxLength = it.max;
+    const update = () => {
+      draft[it.key] = input.value;
+      paintField(it.key);
+      sendTexts(page); refreshBar();
+    };
+    input.oninput = update;
+    input.onfocus = () => setScreen(page, it.screen || group.screen, true);
+    f.querySelector('.reset').onclick = () => { input.value = it.def; update(); input.focus(); };
+    const bold = f.querySelector('.bold');
+    if (bold) bold.onclick = () => {   // entoure la sélection de ** **
+      const a = input.selectionStart, b = input.selectionEnd, v = input.value;
+      if (a === b) { input.focus(); return toast('Sélectionne d\'abord les mots à mettre en gras'); }
+      input.value = v.slice(0, a) + '**' + v.slice(a, b) + '**' + v.slice(b);
+      input.focus(); input.setSelectionRange(a + 2, b + 2); update();
+    };
+    fieldEls[it.key] = f;
+    setTimeout(() => paintField(it.key));
+    return f;
+  }
+  // État visuel d'un champ : modifié (pas enregistré), personnalisé (≠ texte d'origine), compteur
+  function paintField(key) {
+    const f = fieldEls[key], it = PLTexts.BY_KEY[key];
+    f.classList.toggle('changed', draft[key] !== valueOf(key));
+    f.classList.toggle('custom', draft[key] !== it.def);
+    const c = f.querySelector('.count');
+    if (it.max) { c.textContent = `${draft[key].length} / ${it.max}`; c.classList.toggle('over', draft[key].length > it.max); }
+  }
+  // Envoie les textes en cours de frappe à l'aperçu (sans rien enregistrer)
+  function sendTexts(page) {
+    const fr = frames[page];
+    if (fr && fr.contentWindow) fr.contentWindow.postMessage({ t: 'pl-texts', texts: { ...draft } }, location.origin);
+  }
+  function setScreen(page, screen, fromField) {
+    const fr = frames[page]; if (!fr) return;
+    if (screenNow[page] === screen && fromField) return;
+    screenNow[page] = screen;
+    const url = (page === 'phone' ? '/' : '/live') + '?apercu&ecran=' + screen;
+    if (!fr.dataset.loaded) { fr.src = url; fr.dataset.loaded = '1'; }
+    else fr.contentWindow.postMessage({ t: 'pl-screen', screen }, location.origin);
+    document.querySelectorAll(`#screens-${page} button`).forEach(b => b.classList.toggle('on', b.dataset.screen === screen));
+  }
+  // Messages de l'aperçu : prêt (on lui envoie les textes) ou clic sur un texte (on ouvre le champ)
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data) return;
+    const page = e.source === (frames.phone && frames.phone.contentWindow) ? 'phone' : e.source === (frames.live && frames.live.contentWindow) ? 'live' : null;
+    if (!page) return;
+    if (e.data.t === 'pl-ready') sendTexts(page);
+    else if (e.data.t === 'pl-focus') focusField(fieldEls[e.data.key]);
+  });
+  function focusField(f) {
+    if (!f) return;
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 900);
+    const input = f.querySelector('input, textarea, .rich');
+    if (input) setTimeout(() => input.focus({ preventScroll: true }), 250);
+  }
+
+  function appCount(page) { return keysOf(page).filter(k => draft[k] !== undefined && draft[k] !== valueOf(k)).length; }
+  async function appSave() {
+    // On envoie toutes les clés : null = texte d'origine (le serveur l'efface de show.json)
+    const body = {};
+    for (const k of Object.keys(PLTexts.BY_KEY)) body[k] = draft[k] === PLTexts.BY_KEY[k].def ? null : draft[k];
+    refreshBar('Enregistrement…');
+    try {
+      const r = await fetch('/api/texts', { method: 'POST', headers: { 'x-admin-password': password, 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: body }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+      saved = j.texts || {};
+      for (const k of Object.keys(PLTexts.BY_KEY)) { draft[k] = valueOf(k); syncInput(k); }
+      refreshBar('✓ Enregistré — téléphones et tablettes mis à jour', 'ok');
+      setTimeout(() => refreshBar(), 2500);
+    } catch (e) { refreshBar('Erreur : ' + e.message, 'err'); }
+  }
+  function appRevert(page) {
+    for (const k of keysOf(page)) { draft[k] = valueOf(k); syncInput(k); }
+    sendTexts(page); refreshBar();
+  }
+  function syncInput(k) {
+    const f = fieldEls[k]; if (!f) return;
+    const input = f.querySelector('input, textarea');
+    if (input.value !== draft[k]) input.value = draft[k];
+    paintField(k);
+  }
+  // Les deux onglets partagent le même enregistrement (une seule liste de textes sur le serveur)
+  ctx.phone = { count: () => appCount('phone'), save: appSave, revert: () => appRevert('phone') };
+  ctx.live = { count: () => appCount('live'), save: appSave, revert: () => appRevert('live') };
+
+  // =====================================================================================
+  // 3. Page web : éditeur de n'importe quel fichier HTML
+  // -------------------------------------------------------------------------------------
+  // Principe :
+  //  - le fichier est lu avec DOMParser (ses scripts ne s'exécutent pas dans l'éditeur) ;
+  //  - on repère chaque « bloc de texte » : élément qui contient directement du texte (h1, p, li, bouton…)
+  //    et aucun bloc à l'intérieur. Sa mise en forme (gras, liens…) est gardée et modifiable ;
+  //  - si un élément mélange du texte et des blocs, chaque morceau de texte devient un champ simple ;
+  //  - on ajoute le référencement (titre, description), les adresses des liens, les textes
+  //    alternatifs d'images et les textes indicatifs des formulaires ;
+  //  - l'aperçu est un iframe « bac à sable » (sandbox) : la page y fonctionne mais ne peut pas
+  //    toucher à l'éditeur. On lui envoie les modifications par messages, sans la recharger.
+  //  - Enregistrer : on réécrit le fichier complet (sur place avec Chrome / Edge, sinon téléchargement).
+  // =====================================================================================
+  const FS_OK = 'showOpenFilePicker' in window;   // accès direct aux fichiers (Chrome, Edge)
+  $('fsHint').textContent = FS_OK
+    ? 'Ton navigateur peut enregistrer directement dans le fichier d\'origine.'
+    : 'Avec ce navigateur, la page modifiée sera téléchargée (Chrome ou Edge peuvent enregistrer directement dans le fichier).';
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'math', 'code', 'pre', 'textarea', 'select', 'iframe', 'object', 'canvas', 'head']);
+  const BLOCKS = 'address,article,aside,blockquote,details,dialog,dd,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,li,main,nav,ol,p,section,table,tbody,thead,tfoot,tr,td,th,ul,summary,button,label';
+  const DRAFT_KEY = 'pl_cms_web_draft';
+  let webDoc = null, webRaw = '', webName = '', webHandle = null, webFields = [], webDoctype = '<!DOCTYPE html>';
+  let webFrame = null, webDesktop = true;
+  let webRestored = false;   // brouillon repris : à enregistrer même si aucun champ n'est retouché
+
+  $('openBtn').onclick = openFile;
+  $('fileInput').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(txt => loadWeb(txt, f.name, null)); };
+  const drop = $('drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', async (e) => {
+    e.preventDefault(); drop.classList.remove('over');
+    const item = e.dataTransfer.items && e.dataTransfer.items[0];
+    // Avec Chrome / Edge, un fichier glissé peut aussi être réenregistré sur place
+    if (item && item.getAsFileSystemHandle) {
+      try { const h = await item.getAsFileSystemHandle(); if (h && h.kind === 'file') { const f = await h.getFile(); return loadWeb(await f.text(), f.name, h); } } catch {}
+    }
+    const f = e.dataTransfer.files[0]; if (f) loadWeb(await f.text(), f.name, null);
+  });
+  async function openFile() {
+    if (!FS_OK) return $('fileInput').click();
+    try {
+      const [h] = await window.showOpenFilePicker({ types: [{ description: 'Page HTML', accept: { 'text/html': ['.html', '.htm'] } }] });
+      const f = await h.getFile(); loadWeb(await f.text(), f.name, h);
+    } catch (e) { if (e.name !== 'AbortError') toast('Ouverture impossible : ' + e.message); }
+  }
+
+  // Brouillon non enregistré (gardé dans ce navigateur, au cas où l'onglet serait fermé)
+  function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { return null; } }
+  function showDraftBtn() {
+    const d = readDraft();
+    $('draftBtn').hidden = !d;
+    if (d) $('draftBtn').textContent = `↩ Reprendre le brouillon de « ${d.name} » (${new Date(d.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })})`;
+  }
+  $('draftBtn').onclick = () => { const d = readDraft(); if (d) loadWeb(d.html, d.name, null, d.original); };
+  showDraftBtn();
+  let draftTimer = null;
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try {
+        if (webCount()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ name: webName, at: Date.now(), html: serializeWeb(), original: webRaw }));
+        else localStorage.removeItem(DRAFT_KEY);
+      } catch { /* page trop grosse pour le stockage du navigateur : pas de brouillon */ }
+    }, 800);
+  }
+
+  // Ouvre une page : analyse, création des champs, aperçu
+  function loadWeb(html, name, handle, original) {
+    if (webDoc && webCount() && !confirm('Des modifications ne sont pas enregistrées. Les abandonner ?')) return;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const dt = /^\s*(<!doctype[^>]*>)/i.exec(html);
+    webDoctype = dt ? dt[1] : '<!DOCTYPE html>';
+    // Sans déclaration d'encodage, les accents pourraient s'afficher mal une fois en ligne
+    if (!doc.querySelector('meta[charset], meta[http-equiv="Content-Type" i]')) {
+      const m = doc.createElement('meta'); m.setAttribute('charset', 'utf-8'); doc.head.prepend(m);
+    }
+    webDoc = doc; webRaw = original || html; webName = name; webHandle = handle;
+    webFields = collectFields(doc);
+    $('webName').textContent = name;
+    $('webEmpty').hidden = true; $('fields-web').hidden = false; $('webPreviewCol').hidden = false;
+    $('webEmpty').style.display = 'none';
+    buildWebFields();
+    webFrame = makeDevice('web', webDesktop ? 1280 : 390, webDesktop ? 800 : 800, webDesktop ? 'tablet' : '');
+    webFrame.setAttribute('sandbox', 'allow-scripts');   // la page tourne isolée : pas d'accès à l'éditeur
+    reloadWebPreview();
+    refreshBar();
+    webRestored = !!original;
+    refreshBar();
+    toast(`${webFields.length} textes trouvés dans ${name}`);
+  }
+
+  // ---- Repérage des textes ----
+  function collectFields(doc) {
+    const out = [];
+    const add = (f) => { f.id = out.length; out.push(f); return f; };
+    // Référencement
+    const title = doc.querySelector('title');
+    if (title) add({ kind: 'title', group: '🔎 Référencement (Google, onglet)', label: 'Titre de l\'onglet et des résultats Google', node: title, orig: title.textContent });
+    for (const [sel, label] of [['meta[name="description" i]', 'Description (résultats Google)'], ['meta[property="og:title"]', 'Titre au partage (réseaux sociaux)'], ['meta[property="og:description"]', 'Description au partage (réseaux sociaux)']]) {
+      const m = doc.querySelector(sel);
+      if (m) add({ kind: 'attr', attr: 'content', group: '🔎 Référencement (Google, onglet)', label, node: m, orig: m.getAttribute('content') || '' });
+    }
+    // Blocs de texte du corps de la page
+    let group = 'Haut de la page';
+    const groupOf = (el) => el.closest('footer') ? 'Pied de page' : el.closest('nav, header') && !el.closest('main, section, article') ? 'En-tête et menu' : group;
+    let pid = 0;
+    (function walk(el) {
+      for (const child of [...el.children]) {
+        const tag = child.localName;
+        if (SKIP.has(tag)) continue;
+        const ownText = [...child.childNodes].filter(n => n.nodeType === 3 && n.data.trim());
+        const hasBlocks = !!child.querySelector(BLOCKS);
+        if (/^h[1-3]$/.test(tag) && child.textContent.trim()) group = child.textContent.trim().replace(/\s+/g, ' ').slice(0, 60);
+        if (ownText.length && !hasBlocks) {
+          child.setAttribute('data-cms', out.length);
+          add({ kind: 'html', group: groupOf(child), label: tagLabel(child), node: child, orig: child.innerHTML, display: cleanHtml(child.innerHTML),
+            links: linksIn(child) });
+          continue;   // ses enfants (gras, liens…) sont édités avec lui
+        }
+        if (ownText.length) {   // texte mélangé à des blocs : chaque morceau de texte devient un champ
+          const p = 'p' + pid++; child.setAttribute('data-cms-p', p);
+          for (const n of ownText) add({ kind: 'text', group: groupOf(child), label: 'Texte (' + tagLabel(child).toLowerCase() + ')', node: n, orig: n.data, parent: p, index: [...child.childNodes].indexOf(n) });
+        }
+        // Champs « attributs » utiles : textes indicatifs, boutons de formulaire, textes alternatifs
+        if (child.matches('input[placeholder], textarea[placeholder]')) add({ kind: 'attr', attr: 'placeholder', group: groupOf(child), label: 'Texte indicatif du champ de formulaire', node: child, orig: child.getAttribute('placeholder') });
+        if (child.matches('input[type=submit][value], input[type=button][value]')) add({ kind: 'attr', attr: 'value', group: groupOf(child), label: 'Bouton de formulaire', node: child, orig: child.getAttribute('value') });
+        if (child.matches('img[alt]') && child.getAttribute('alt').trim()) add({ kind: 'attr', attr: 'alt', group: groupOf(child), label: 'Texte alternatif d\'image (accessibilité, Google)', node: child, orig: child.getAttribute('alt') });
+        walk(child);
+      }
+    })(doc.body);
+    return out;
+  }
+  function tagLabel(el) {
+    const t = el.localName;
+    if (/^h[1-6]$/.test(t)) return 'Titre ' + t.slice(1) + (t === 'h1' ? ' (titre principal)' : '');
+    return ({ p: 'Paragraphe', li: 'Élément de liste', a: 'Lien', button: 'Bouton', label: 'Étiquette', blockquote: 'Citation',
+      figcaption: 'Légende', td: 'Cellule', th: 'En-tête de tableau', dt: 'Terme', dd: 'Définition', summary: 'Titre dépliable',
+      small: 'Petit texte', strong: 'Texte en gras', em: 'Texte en italique', span: 'Texte', div: 'Bloc de texte' })[t] || 'Texte <' + t + '>';
+  }
+  function linksIn(el) {
+    const list = el.matches('a[href]') ? [el] : [...el.querySelectorAll('a[href]')];
+    return list.map(a => ({ a, orig: a.getAttribute('href'), text: a.textContent.trim().slice(0, 40) }));
+  }
+  // HTML affiché dans l'éditeur : sans scripts ni attributs « on… » (ils ne doivent pas s'exécuter ici)
+  function cleanHtml(html) {
+    const t = document.createElement('template'); t.innerHTML = html;
+    t.content.querySelectorAll('script, style, iframe, object').forEach(n => n.remove());
+    t.content.querySelectorAll('*').forEach(n => { for (const at of [...n.attributes]) if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value)) n.removeAttribute(at.name); });
+    return t.innerHTML;
+  }
+
+  // ---- Champs ----
+  function buildWebFields() {
+    const box = $('webGroups'); box.innerHTML = '';
+    const groups = new Map();
+    for (const f of webFields) { if (!groups.has(f.group)) groups.set(f.group, []); groups.get(f.group).push(f); }
+    for (const [name, list] of groups) {
+      const sec = document.createElement('section'); sec.className = 'group';
+      sec.innerHTML = `<h2>${esc(name)} <span class="cnt hint">${list.length}</span></h2>`;
+      for (const f of list) sec.append(webField(f));
+      box.append(sec);
+    }
+    if (!webFields.length) box.innerHTML = '<p class="hint">Aucun texte trouvé dans cette page. Si ses textes sont écrits par un script, ils ne peuvent pas être modifiés ici.</p>';
+  }
+  function webField(f) {
+    const el = document.createElement('div'); el.className = 'field'; f.el = el;
+    const long = f.kind === 'html' ? f.orig.length > 90 || /<br/i.test(f.orig) : (f.orig || '').length > 90;
+    el.innerHTML = `<div class="lab"><span class="mod"></span><span>${esc(f.label)}</span><span class="sp"></span><button class="sm reset" title="Revenir au texte du fichier ouvert">↺ Texte du fichier</button></div>`;
+    let input;
+    if (f.kind === 'html') {
+      // Texte riche : gras, italique, liens… sont gardés. Entrée = retour à la ligne (<br>).
+      input = document.createElement('div'); input.className = 'rich' + (long ? ' multi' : ''); input.contentEditable = 'true';
+      input.innerHTML = f.display;
+      f.display = input.innerHTML;   // version « normalisée » par le navigateur : sert à savoir si le bloc a été touché
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertLineBreak'); }
+        if ((e.metaKey || e.ctrlKey) && /^[bi]$/i.test(e.key)) { e.preventDefault(); document.execCommand(e.key.toLowerCase() === 'b' ? 'bold' : 'italic'); }
+      });
+      input.addEventListener('paste', (e) => {   // collage en texte brut (pas de styles venus d'ailleurs)
+        e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+      });
+      input.oninput = () => webEdit(f);
+      el.append(input);
+      const tools = document.createElement('div'); tools.className = 'tools';
+      tools.innerHTML = '<button class="sm" data-c="bold" title="Cmd/Ctrl + B"><b>G</b></button><button class="sm" data-c="italic" title="Cmd/Ctrl + I"><i>I</i></button><span class="hint">Entrée = à la ligne</span>';
+      tools.querySelectorAll('button').forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { input.focus(); document.execCommand(b.dataset.c); webEdit(f); }; });
+      el.append(tools);
+    } else {
+      input = document.createElement(long ? 'textarea' : 'input');
+      if (!long) input.type = 'text';
+      input.value = f.orig;
+      input.oninput = () => webEdit(f);
+      el.append(input);
+    }
+    f.input = input;
+    input.addEventListener('focus', () => highlightPreview(f));
+    // Adresses des liens contenus dans le bloc
+    if (f.links && f.links.length) {
+      const box = document.createElement('div'); box.className = 'links';
+      for (const l of f.links) {
+        const lab = document.createElement('label');
+        lab.innerHTML = `<span style="white-space:nowrap">🔗 ${esc(l.text || 'lien')}</span><input type="text" spellcheck="false">`;
+        const i = lab.querySelector('input'); i.value = l.orig; l.input = i;
+        i.oninput = () => webEdit(f);
+        box.append(lab);
+      }
+      el.append(box);
+    }
+    el.querySelector('.reset').onclick = () => {
+      if (f.kind === 'html') input.innerHTML = f.display; else input.value = f.orig;
+      (f.links || []).forEach(l => l.input.value = l.orig);
+      webEdit(f);
+    };
+    return el;
+  }
+  // Une modification : on l'applique au document, à l'aperçu, et on met à jour les indicateurs
+  function webEdit(f) {
+    if (f.kind === 'html') {
+      // Bloc touché : on remet son contenu (nettoyé). Bloc revenu à l'identique : on remet l'original exact.
+      const cur = f.input.innerHTML;
+      f.node.innerHTML = cur === f.display ? f.orig : cleanHtml(cur.replace(/<br>$/, ''));
+      for (const l of f.links || []) {   // les liens ont été recréés : on retrouve chacun par sa position
+        const idx = f.links.indexOf(l);
+        const a = (f.node.matches('a[href]') ? [f.node] : [...f.node.querySelectorAll('a[href]')])[idx];
+        if (a) a.setAttribute('href', l.input.value.trim());
+      }
+      postWeb({ cms: 'html', id: f.id, html: f.node.innerHTML });
+      f.changed = f.node.innerHTML !== f.orig || (f.links || []).some(l => l.input.value.trim() !== l.orig);
+    } else if (f.kind === 'text') {
+      f.node.data = f.input.value;
+      postWeb({ cms: 'text', parent: f.parent, index: f.index, text: f.input.value });
+      f.changed = f.input.value !== f.orig;
+    } else if (f.kind === 'title') {
+      f.node.textContent = f.input.value; f.changed = f.input.value !== f.orig;
+    } else {
+      f.node.setAttribute(f.attr, f.input.value); f.changed = f.input.value !== f.orig;
+    }
+    paintWeb(f); refreshBar(); saveDraft();
+  }
+  function paintWeb(f) {
+    f.el.classList.toggle('changed', !!f.changed);
+    f.el.classList.toggle('custom', !!f.changed);
+  }
+  const webCount = () => webFields.filter(f => f.changed).length || (webRestored ? 1 : 0);
+
+  // Recherche dans les champs
+  $('webSearch').oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const f of webFields) {
+      const txt = (f.kind === 'html' ? f.input.textContent : f.input.value) + ' ' + f.label;
+      f.el.classList.toggle('hide', !!q && !txt.toLowerCase().includes(q));
+    }
+    document.querySelectorAll('#webGroups .group').forEach(g => g.classList.toggle('hide', !g.querySelector('.field:not(.hide)')));
+  };
+
+  // ---- Aperçu de la page web ----
+  // Petit script ajouté à la page dans l'aperçu seulement : il reçoit les modifications et signale les clics.
+  const HELPER = `<style>[data-cms]:hover,[data-cms-p]:hover{outline:2px dashed #ffcc33!important;outline-offset:3px;cursor:pointer!important}
+    .cms-hl{outline:3px solid #ffcc33!important;outline-offset:3px;transition:outline-color .3s}</style>
+  <script>(function(){
+    addEventListener('message',function(e){var d=e.data;if(!d||!d.cms)return;
+      if(d.cms==='html'){var el=document.querySelector('[data-cms="'+d.id+'"]');if(el)el.innerHTML=d.html;}
+      else if(d.cms==='text'){var p=document.querySelector('[data-cms-p="'+d.parent+'"]');if(p&&p.childNodes[d.index])p.childNodes[d.index].data=d.text;}
+      else if(d.cms==='hl'){var t=d.id!=null?document.querySelector('[data-cms="'+d.id+'"]'):document.querySelector('[data-cms-p="'+d.parent+'"]');
+        document.querySelectorAll('.cms-hl').forEach(function(x){x.classList.remove('cms-hl')});
+        if(t){t.classList.add('cms-hl');t.scrollIntoView({block:'center',behavior:'smooth'});}}
+    });
+    document.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();
+      var t=e.target.closest&&e.target.closest('[data-cms],[data-cms-p]');if(!t)return;
+      parent.postMessage({cms:'focus',id:t.getAttribute('data-cms'),parent:t.getAttribute('data-cms-p')},'*');},true);
+    document.addEventListener('submit',function(e){e.preventDefault();},true);
+  })();<\/script>`;
+  function reloadWebPreview() {
+    // Les repères data-cms sont dans le document : l'aperçu les garde, l'enregistrement les retire
+    const html = webDoctype + '\n' + webDoc.documentElement.outerHTML;
+    webFrame.srcdoc = html.replace(/<\/body>(?![\s\S]*<\/body>)/i, HELPER + '</body>') + (/<\/body>/i.test(html) ? '' : HELPER);
+  }
+  function postWeb(msg) { if (webFrame && webFrame.contentWindow) webFrame.contentWindow.postMessage(msg, '*'); }
+  function highlightPreview(f) {
+    if (f.kind === 'html') postWeb({ cms: 'hl', id: f.id });
+    else if (f.kind === 'text') postWeb({ cms: 'hl', id: null, parent: f.parent });
+  }
+  window.addEventListener('message', (e) => {
+    if (!webFrame || e.source !== webFrame.contentWindow || !e.data || e.data.cms !== 'focus') return;
+    const f = e.data.id != null ? webFields[+e.data.id] : webFields.find(x => x.parent === e.data.parent);
+    if (f) { $('webSearch').value = ''; $('webSearch').oninput({ target: $('webSearch') }); focusField(f.el); }
+  });
+  $('webWidthBtn').onclick = () => {
+    webDesktop = !webDesktop;
+    $('webWidthBtn').textContent = webDesktop ? '💻 Ordinateur' : '📱 Téléphone';
+    webFrame = makeDevice('web', webDesktop ? 1280 : 390, 800, webDesktop ? 'tablet' : '');
+    webFrame.setAttribute('sandbox', 'allow-scripts');
+    reloadWebPreview();
+  };
+
+  // ---- Enregistrement ----
+  // Le fichier enregistré = le document modifié, sans les repères de l'éditeur.
+  function serializeWeb() {
+    const clone = webDoc.documentElement.cloneNode(true);
+    clone.querySelectorAll('[data-cms]').forEach(n => n.removeAttribute('data-cms'));
+    clone.querySelectorAll('[data-cms-p]').forEach(n => n.removeAttribute('data-cms-p'));
+    return webDoctype + '\n' + clone.outerHTML + '\n';
+  }
+  async function webSave(saveAs) {
+    if (!webDoc) return;
+    const blob = new Blob([serializeWeb()], { type: 'text/html;charset=utf-8' });
+    try {
+      if (saveAs && 'showSaveFilePicker' in window) {
+        webHandle = await window.showSaveFilePicker({ suggestedName: webName, types: [{ description: 'Page HTML', accept: { 'text/html': ['.html', '.htm'] } }] });
+        webName = webHandle.name; $('webName').textContent = webName;
+      }
+      if (webHandle) {
+        if (webHandle.requestPermission && (await webHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('accès au fichier refusé');
+        const w = await webHandle.createWritable(); await w.write(blob); await w.close();
+        toast('✓ ' + webName + ' enregistré');
+      } else {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = webName; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast('⬇ ' + webName + ' téléchargé : remplace l\'ancien fichier par celui-ci');
+      }
+      // Ce qui vient d'être enregistré devient la nouvelle référence
+      webRaw = serializeWeb();
+      for (const f of webFields) {
+        if (f.kind === 'html') { f.orig = f.node.innerHTML; f.display = f.input.innerHTML; }
+        else f.orig = f.input.value;
+        for (const l of f.links || []) l.orig = l.input.value;
+        f.changed = false; paintWeb(f);
+      }
+      webRestored = false;
+      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      refreshBar();
+    } catch (e) { if (e.name !== 'AbortError') toast('Enregistrement impossible : ' + e.message, 5000); }
+  }
+  $('saveAsBtn').onclick = () => webSave(true);
+  $('closeBtn').onclick = () => {
+    if (webCount() && !confirm('Des modifications ne sont pas enregistrées. Fermer quand même ?')) return;
+    try { localStorage.removeItem(DRAFT_KEY); } catch {}
+    webDoc = null; webFields = []; webHandle = null; webRestored = false;
+    $('fields-web').hidden = true; $('webPreviewCol').hidden = true; $('webEmpty').hidden = false; $('webEmpty').style.display = '';
+    delete devices.web; $('stage-web').innerHTML = '';
+    showDraftBtn(); refreshBar();
+  };
+  ctx.web = {
+    count: () => (webDoc ? webCount() : 0),
+    save: () => webSave(false),
+    revert: () => { const n = webName, h = webHandle; webFields.forEach(f => f.changed = false); webRestored = false; loadWeb(webRaw, n, h); try { localStorage.removeItem(DRAFT_KEY); } catch {} },
+  };
+})();
+</script>
+</body>
+</html>

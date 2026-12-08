@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e1014">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💡</text></svg>">
+<title>PhoneLight — Live</title>
+<!--
+  Page Live : télécommande simplifiée pour un régisseur ou un client (tablette).
+  - Accès par code PIN (réglé dans la régie : Réglages & OSC → Page Live).
+  - Ne permet que de déclencher les presets de la grille, et selon les réglages : intensité, noir, flash, tirage.
+-->
+<style>
+  :root { --bg:#0e1014; --panel:#171a21; --line:#2a2f3a; --text:#e8eaf0; --dim:#8b92a3; --acc:#ffcc33; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  button { font:inherit; color:inherit; border:0; cursor:pointer; }
+
+  /* ----- Écran de connexion (code PIN) ----- */
+  #login { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; z-index:10; background:radial-gradient(circle at 50% 25%, #1d2440, var(--bg) 70%); }
+  #login h1 { font-size:26px; }
+  #pinDots { display:flex; gap:14px; height:22px; }
+  #pinDots span { width:18px; height:18px; border-radius:50%; border:2px solid var(--dim); }
+  #pinDots span.f { background:var(--acc); border-color:var(--acc); }
+  #pad { display:grid; grid-template-columns:repeat(3, 84px); gap:12px; }
+  #pad button { height:84px; border-radius:50%; background:#1e222b; font-size:30px; font-weight:600; }
+  #pad button:active { background:#2f3542; }
+  #loginErr { color:#ff6b6b; height:20px; }
+
+  /* ----- Interface ----- */
+  #app { display:none; height:100%; flex-direction:column; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { padding:5px 12px; border-radius:99px; background:var(--panel); border:1px solid var(--line); font-size:14px; white-space:nowrap; }
+  .pill b { color:var(--acc); }
+  #conn.off { color:#ff6b6b; border-color:#6b2b2b; }
+  .sp { flex:1; }
+  #fsBtn { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+
+  #grid { flex:1; display:grid; gap:10px; padding:12px; min-height:0; align-content:start; overflow:auto; }
+  .cell { position:relative; border-radius:16px; border:2px solid var(--line); background:#1a1e26; display:flex; flex-direction:column; justify-content:flex-end; padding:12px; overflow:hidden; text-align:left; transition:transform .06s; min-height:0; }
+  .cell.empty { background:transparent; border-style:dashed; border-color:#1f232c; pointer-events:none; }
+  .cell .bar { position:absolute; left:0; right:0; top:0; height:8px; }
+  .cell .nm { font-size:clamp(14px, 2.2vw, 24px); font-weight:800; line-height:1.1; text-shadow:0 1px 3px rgba(0,0,0,.7); word-break:break-word; }
+  .cell .sub { font-size:12px; opacity:.85; margin-top:4px; }
+  .cell .md { position:absolute; right:10px; top:14px; font-size:16px; }
+  .cell.active { border-color:#fff; box-shadow:0 0 0 2px #fff inset; }
+  .cell.latched { border-color:var(--acc); box-shadow:0 0 22px rgba(255,204,51,.5), 0 0 0 2px var(--acc) inset; }
+  .cell.pressed { transform:scale(.96); }
+
+  footer { display:flex; gap:12px; align-items:center; padding:12px 16px 16px; border-top:1px solid var(--line); }
+  footer[hidden] { display:none; }
+  .fbtn { min-width:110px; height:64px; border-radius:14px; font-size:18px; font-weight:800; background:#232733; border:2px solid var(--line); }
+  .fbtn:active, .fbtn.pressed { transform:scale(.97); }
+  #boBtn { background:#3a1414; border-color:#7a2a2a; }
+  #flashBtn.pressed { background:#fff; color:#000; }
+  #drawBtn { background:var(--acc); color:#000; border-color:var(--acc); }
+  #dimWrap { flex:1; display:flex; align-items:center; gap:12px; min-width:160px; }
+  #dimWrap label { color:var(--dim); font-weight:600; }
+  #dimV { width:56px; text-align:right; font-size:20px; font-weight:800; color:var(--acc); font-variant-numeric:tabular-nums; }
+  #dim { -webkit-appearance:none; appearance:none; flex:1; height:22px; border-radius:11px; border:1px solid var(--line);
+    background:linear-gradient(to right, var(--acc) var(--p,0%), #0b0d11 var(--p,0%)); }
+  #dim::-webkit-slider-thumb { -webkit-appearance:none; width:44px; height:44px; border-radius:50%; background:#fff; border:5px solid var(--acc); box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #dim::-moz-range-thumb { width:36px; height:36px; border-radius:50%; background:#fff; border:5px solid var(--acc); }
+  #winners { display:none; padding:0 16px 10px; font:700 16px ui-monospace,Menlo,monospace; gap:8px; flex-wrap:wrap; align-items:center; }
+  #winners span { background:var(--acc); color:#000; border-radius:8px; padding:4px 10px; }
+  #winners button { margin-left:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; }
+  #empty { display:none; flex:1; align-items:center; justify-content:center; color:var(--dim); text-align:center; padding:30px; font-size:18px; }
+</style>
+</head>
+<body>
+
+<!-- Les textes marqués data-t / data-t-rich se modifient dans la page /textes (voir texts.js) -->
+<div id="login">
+  <h1 data-t="live.login.title">💡 PhoneLight — Live</h1>
+  <div id="pinDots"></div>
+  <div id="pad"></div>
+  <div id="loginErr"></div>
+</div>
+
+<div id="app">
+  <header>
+    <h1 id="title" data-k="live.title">PhoneLight</h1>
+    <span class="pill" id="conn" data-k="live.conn.wait">Connexion…</span>
+    <span class="pill"><b id="count">0</b> <span data-t="live.count">téléphones</span></span>
+    <span class="sp"></span>
+    <button id="fsBtn" data-t="live.fullscreen">⛶ Plein écran</button>
+  </header>
+  <div id="grid"></div>
+  <div id="empty" data-t-rich="live.empty">Aucun preset pour l'instant.<br>Ils se créent dans la régie (onglet Programmation → Enregistrer).</div>
+  <div id="winners"></div>
+  <footer id="footer">
+    <div id="dimWrap"><label data-t="live.dim">Intensité</label><input type="range" id="dim" min="0" max="100" value="0"><span id="dimV">0%</span></div>
+    <button class="fbtn" id="flashBtn" data-t="live.flash">FLASH</button>
+    <button class="fbtn" id="boBtn" data-t="live.blackout">NOIR</button>
+    <button class="fbtn" id="drawBtn" data-t="live.draw">🎲 TIRAGE</button>
+  </footer>
+</div>
+
+<script src="/texts.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const T = PLTexts.t;   // texte modifiable (voir texts.js et la page /textes)
+  // Mode aperçu : page affichée dans l'éditeur de textes, sans connexion ni code PIN
+  const PREVIEW = new URLSearchParams(location.search).has('apercu');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const hex = (c) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  let ws = null, pin = '', ST = null, authed = false;
+
+  // ---------- Code PIN ----------
+  try { pin = localStorage.getItem('pl_live_pin') || ''; } catch {}
+  const PIN_MAX = 8;
+  function drawDots() {
+    $('pinDots').innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<span class="${i < pin.length ? 'f' : ''}"></span>`).join('');
+  }
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].forEach(k => {
+    const b = document.createElement('button'); b.textContent = k;
+    if (k === 'OK') { b.style.background = 'var(--acc)'; b.style.color = '#000'; b.style.fontSize = '22px'; }
+    b.onclick = () => {
+      $('loginErr').textContent = '';
+      if (k === '⌫') pin = pin.slice(0, -1);
+      else if (k === 'OK') { if (pin.length >= 4) connect(); }
+      else if (pin.length < PIN_MAX) pin += k;
+      drawDots();
+    };
+    $('pad').append(b);
+  });
+  drawDots();
+
+  // ---------- Connexion ----------
+  function connect() {
+    if (ws) { ws.onclose = null; ws.close(); }
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', pin }));
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'auth') {
+        if (m.ok) {
+          authed = true; try { localStorage.setItem('pl_live_pin', pin); } catch {}
+          $('login').style.display = 'none'; $('app').style.display = 'flex';
+          setConn('live.conn.ok');
+          keepAwake();
+        } else {
+          authed = false; pin = ''; drawDots();
+          try { localStorage.removeItem('pl_live_pin'); } catch {}
+          $('login').style.display = 'flex'; $('app').style.display = 'none';
+          $('loginErr').textContent = T('live.login.error'); $('loginErr').dataset.k = 'live.login.error';
+        }
+      } else if (m.t === 'status') { if (m.texts) PLTexts.set(m.texts); render(m); }
+      else if (m.t === 'texts') PLTexts.set(m.texts);   // textes modifiés depuis la page /textes
+    };
+    ws.onclose = () => {
+      setConn('live.conn.off');
+      if (authed) setTimeout(connect, 1500);   // reconnexion automatique (Wi-Fi qui décroche…)
+    };
+  }
+  const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+  // Pastille de connexion : on garde la clé du texte pour pouvoir le changer à chaud
+  function setConn(key) {
+    $('conn').dataset.k = key; $('conn').textContent = T(key);
+    $('conn').classList.toggle('off', key === 'live.conn.off');
+  }
+  if (pin.length >= 4 && !PREVIEW) connect();
+
+  // ---------- Grille ----------
+  let gridKey = '', held = null;
+  function cellBg(c) {
+    if (c.btn) return c.btn;
+    if (['rainbow', 'colorcycle', 'random'].includes(c.effect)) return 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#93f)';
+    if (c.color) return hex(c.color);
+    return '#3a3f4b';
+  }
+  function renderGrid() {
+    const g = ST.grid;
+    const key = JSON.stringify([g, ST.activeCell, ST.latched]);
+    if (key === gridKey) return; gridKey = key;
+    // On n'affiche pas les lignes vides en bas de la grille : boutons plus grands sur la tablette
+    const idx = Object.keys(g.cells).map(Number).filter(i => i < g.cols * g.rows);
+    const rows = idx.length ? Math.floor(Math.max(...idx) / g.cols) + 1 : 0;
+    $('empty').style.display = rows ? 'none' : 'flex';
+    $('grid').style.display = rows ? 'grid' : 'none';
+    $('grid').style.gridTemplateColumns = `repeat(${g.cols}, 1fr)`;
+    // Hauteur des boutons : remplit l'écran, sans dépasser 240 px quand il y a peu de lignes
+    $('grid').style.gridTemplateRows = `repeat(${rows}, minmax(70px, 240px))`;
+    $('grid').innerHTML = '';
+    for (let i = 0; i < g.cols * rows; i++) {
+      const c = g.cells[i];
+      const el = document.createElement('button');
+      if (!c) { el.className = 'cell empty'; $('grid').append(el); continue; }
+      const latched = ST.latched.includes(String(i));
+      el.className = 'cell' + (latched ? ' latched' : ST.activeCell === String(i) ? ' active' : '');
+      const bg = cellBg(c);
+      el.style.background = bg.startsWith('linear') ? `linear-gradient(180deg,#3a3350,#1a1e26 90%)` : `linear-gradient(180deg, ${bg}66, #1a1e26 90%)`;
+      const icon = c.mode === 'flash' ? '⚡' : c.mode === 'toggle' ? '⇄' : '';
+      const subKey = c.mode === 'flash' ? 'live.hint.flash' : c.mode === 'toggle' ? (latched ? 'live.hint.toggleOn' : 'live.hint.toggleOff') : '';
+      el.innerHTML = `<div class="bar" style="background:${bg}"></div><div class="md">${icon}</div><div class="nm">${esc(c.name)}</div>${subKey ? `<div class="sub" data-k="${subKey}">${esc(T(subKey))}</div>` : ''}`;
+      // Appui / relâchement : indispensable pour les boutons « Flash »
+      el.onpointerdown = (e) => { e.preventDefault(); held = i; el.classList.add('pressed'); send({ t: 'press', index: i }); };
+      $('grid').append(el);
+    }
+  }
+  const release = () => {
+    if (held !== null) { send({ t: 'release', index: held }); held = null; }
+    document.querySelectorAll('.pressed').forEach(e => e.classList.remove('pressed'));
+    flashOff();
+  };
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+  window.addEventListener('blur', release);
+  document.addEventListener('contextmenu', (e) => e.preventDefault()); // pas de menu sur appui long
+
+  // ---------- Commandes du bas ----------
+  const setRange = (v) => { $('dim').value = v; $('dim').style.setProperty('--p', v + '%'); $('dimV').textContent = v + '%'; };
+  let dimTimer = null, dimTouch = false;
+  $('dim').addEventListener('pointerdown', () => dimTouch = true);
+  $('dim').addEventListener('pointerup', () => setTimeout(() => dimTouch = false, 300));
+  $('dim').oninput = (e) => {
+    setRange(+e.target.value);
+    if (!dimTimer) dimTimer = setTimeout(() => { dimTimer = null; send({ t: 'dim', value: $('dim').value / 100 }); }, 40);
+  };
+  $('boBtn').onclick = () => send({ t: 'blackout' });
+  let flashing = false;
+  function flashOff() { if (flashing) { flashing = false; $('flashBtn').classList.remove('pressed'); send({ t: 'flash', on: false }); } }
+  $('flashBtn').onpointerdown = (e) => { e.preventDefault(); flashing = true; $('flashBtn').classList.add('pressed'); send({ t: 'flash', on: true }); };
+  $('drawBtn').onclick = () => {
+    const n = prompt(T('live.draw.prompt'), '1');
+    if (n !== null && +n > 0) send({ t: 'draw', count: +n });
+  };
+
+  function render(m) {
+    ST = m;
+    $('title').textContent = m.eventName || T('live.title');
+    document.title = (m.eventName ? m.eventName + ' — ' : '') + 'PhoneLight Live';
+    $('count').textContent = m.count;
+    renderGrid();
+    const p = m.perms || {};
+    $('dimWrap').style.display = p.dim ? 'flex' : 'none';
+    $('boBtn').style.display = p.blackout ? '' : 'none';
+    $('flashBtn').style.display = p.flash ? '' : 'none';
+    $('drawBtn').style.display = p.draw ? '' : 'none';
+    $('footer').hidden = !(p.dim || p.blackout || p.flash || p.draw);
+    if (!dimTouch) setRange(Math.round(m.dim * 100));
+    const w = $('winners');
+    if (p.draw && m.winners.length) {
+      w.style.display = 'flex';
+      w.innerHTML = `<b data-k="live.winners">${esc(T('live.winners'))}</b> ` + m.winners.map(c => `<span>${esc(c)}</span>`).join('') +
+        `<button id="clrW" data-k="live.winners.clear">${esc(T('live.winners.clear'))}</button>`;
+      $('clrW').onclick = () => send({ t: 'clearWinners' });
+    } else w.style.display = 'none';
+  }
+
+  // ---------- Plein écran et écran toujours allumé ----------
+  $('fsBtn').onclick = () => {
+    const d = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d);
+  };
+  async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch {} }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && authed) keepAwake(); });
+
+  // ---------- Textes modifiables ----------
+  // Après un changement de textes, on redessine ce qui est écrit par le script.
+  PLTexts.onChange(() => {
+    if ($('conn').dataset.k) $('conn').textContent = T($('conn').dataset.k);
+    if ($('loginErr').textContent) $('loginErr').textContent = T('live.login.error');
+    if (ST) { gridKey = ''; render(ST); }
+  });
+  if (!PREVIEW) PLTexts.load();   // en aperçu, c'est l'éditeur qui envoie les textes
+
+  // ---------- Mode aperçu (éditeur de textes) ----------
+  // Fausse grille de démonstration ; un clic sur un texte ouvre le champ correspondant dans l'éditeur.
+  if (PREVIEW) {
+    const demo = (empty) => ({
+      grid: { cols: 4, rows: 2, cells: empty ? {} : {
+        0: { name: 'Blanc', btn: '#ffffff', mode: 'go' }, 1: { name: 'Strobe', btn: '#ffcc33', mode: 'flash' },
+        2: { name: 'Vague bleue', btn: '#3c96ff', mode: 'toggle' }, 3: { name: 'Arc-en-ciel', effect: 'rainbow', mode: 'toggle' },
+        4: { name: 'Rouge', btn: '#ff0000', mode: 'go' } } },
+      activeCell: null, latched: empty ? [] : ['3'], dim: 0.8, count: 245, eventName: '',
+      perms: { dim: true, blackout: true, flash: true, draw: true }, winners: empty ? [] : ['AB12', 'K7PZ'],
+    });
+    function showScreen(name) {
+      const login = name === 'login';
+      $('login').style.display = login ? 'flex' : 'none'; $('app').style.display = login ? 'none' : 'flex';
+      $('loginErr').textContent = login ? T('live.login.error') : ''; $('loginErr').dataset.k = 'live.login.error';
+      setConn('live.conn.ok');
+      gridKey = ''; render(demo(name === 'empty'));
+    }
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data) return;
+      if (e.data.t === 'pl-texts') PLTexts.set(e.data.texts);
+      else if (e.data.t === 'pl-screen') showScreen(e.data.screen);
+    });
+    // En aperçu, aucun bouton n'agit : un clic désigne seulement le texte à modifier
+    ['pointerdown', 'click'].forEach(type => document.addEventListener(type, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (type !== 'click') return;
+      const el = e.target.closest('[data-t],[data-t-rich],[data-k]');
+      const key = el && (el.dataset.t || el.dataset.tRich || el.dataset.k);
+      if (key) parent.postMessage({ t: 'pl-focus', key }, location.origin);
+    }, true));
+    const st = document.createElement('style');
+    st.textContent = '[data-t]:hover,[data-t-rich]:hover,[data-k]:hover{outline:2px dashed #ffcc33;outline-offset:3px;cursor:pointer}';
+    document.head.append(st);
+    showScreen(new URLSearchParams(location.search).get('ecran') || 'app');
+    parent.postMessage({ t: 'pl-ready' }, location.origin);
+  }
+})();
+</script>
+</body>
+</html>

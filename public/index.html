@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr" data-t-title="page.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💡</text></svg>">
+<title>PhoneLight</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: fixed; inset: 0; background: #000; }
+  #media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  #tint { position: absolute; inset: 0; mix-blend-mode: multiply; }
+  #color { position: absolute; inset: 0; }
+  #shade { position: absolute; inset: 0; background: #000; }
+  #msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    text-align: center; padding: 8vw; font-size: 11vw; font-weight: 800; line-height: 1.1;
+    text-shadow: 0 0 2vw rgba(0,0,0,.6); }
+  #win { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; padding: 6vw; z-index: 5; }
+  #win img, #win video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+  #win .t { font-size: 14vw; font-weight: 900; text-shadow: 0 0 3vw rgba(0,0,0,.5); }
+  #win .c { margin-top: 4vh; font-size: 6vw; font-family: ui-monospace, Menlo, monospace;
+    background: rgba(0,0,0,.55); padding: 2vw 5vw; border-radius: 3vw; }
+  #win.anim .t { animation: pop .6s ease-out; }
+  @keyframes pop { 0% { transform: scale(.3); opacity: 0 } 70% { transform: scale(1.1) } 100% { transform: scale(1); opacity: 1 } }
+  #join { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 5vh; padding: 8vw; text-align: center; background: radial-gradient(circle at 50% 30%, #1d2440, #000 70%); }
+  #join h1 { font-size: 9vw; font-weight: 800; letter-spacing: -.02em; }
+  #join p { opacity: .75; font-size: 4.2vw; line-height: 1.45; max-width: 32em; }
+  #join button { font-size: 6vw; font-weight: 700; padding: 4vw 12vw; border-radius: 99px; border: 0;
+    background: #fff; color: #000; }
+  #join label { font-size: 4vw; opacity: .8; display: flex; gap: 2vw; align-items: center; }
+  #join input { width: 5vw; height: 5vw; }
+  #status { position: fixed; left: 50%; bottom: max(2vh, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    font-size: 3.4vw; background: rgba(0,0,0,.6); padding: 1.5vw 4vw; border-radius: 99px; z-index: 20;
+    display: none; white-space: nowrap; }
+  /* Choix de la zone sur le plan de salle (prototype) */
+  #zone { position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4vh; padding: 6vw; background: radial-gradient(circle at 50% 20%, #1d2440, #000 75%); text-align: center; }
+  #zone h2 { font-size: 7vw; font-weight: 800; line-height: 1.15; }
+  #zone svg { width: 100%; max-width: 560px; max-height: 58vh; touch-action: manipulation; }
+  #zone .z rect { cursor: pointer; stroke-width: 6; }
+  #zone .z text { font: 700 34px system-ui, sans-serif; fill: #fff; pointer-events: none; }
+  #zone .z.sel rect { stroke: #fff; stroke-width: 14; }
+  #zone .row { display: flex; gap: 4vw; flex-wrap: wrap; justify-content: center; }
+  #zone button { font-size: 5vw; font-weight: 700; padding: 3.5vw 9vw; border-radius: 99px; border: 0; background: #fff; color: #000; }
+  #zone button.skip { background: transparent; color: #aaa; border: 1px solid #555; }
+  #zone button:disabled { opacity: .35; }
+  #zoneTag { position: fixed; left: 2vw; top: max(1.5vw, env(safe-area-inset-top)); font-size: 2.8vw; opacity: .35; z-index: 4;
+    background: none; border: 0; color: #fff; display: none; }
+  #code { position: fixed; right: 2vw; top: max(1.5vw, env(safe-area-inset-top)); font-size: 2.8vw; opacity: .25;
+    font-family: ui-monospace, Menlo, monospace; z-index: 4; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="media" alt="">
+  <div id="color"></div>
+  <div id="tint"></div>
+  <div id="shade"></div>
+  <div id="msg"></div>
+</div>
+<div id="code"></div>
+<div id="win"><div class="t"></div><div class="c"></div></div>
+<!-- Les textes marqués data-t / data-t-rich se modifient dans la page /textes (voir texts.js) -->
+<div id="join">
+  <h1 data-t="join.title">💡 Faites partie du show</h1>
+  <p data-t-rich="join.text">Votre écran va s'allumer en rythme avec la salle.<br>
+     Montez la <b>luminosité au maximum</b> et gardez cette page ouverte.</p>
+  <button id="go" data-t="join.button">Rejoindre</button>
+  <label id="torchOpt" hidden><input type="checkbox" id="torchChk"> <span data-t="join.torch">Autoriser le flash</span></label>
+</div>
+<div id="status"></div>
+<div id="zone">
+  <h2 id="zoneTitle">Où êtes-vous dans la salle ?</h2>
+  <svg id="zoneSvg" viewBox="0 0 1000 720" role="group" aria-label="Plan de la salle"></svg>
+  <div class="row"><button class="skip" id="zoneSkip" data-t="zone.skip">Je ne sais pas</button><button id="zoneOk" disabled data-t="zone.ok">C'est ici</button></div>
+</div>
+<button id="zoneTag" type="button"></button>
+
+<script src="/engine.js"></script>
+<script src="/texts.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage'), colorEl = $('color'), tintEl = $('tint'), shadeEl = $('shade'), msgEl = $('msg');
+  const winEl = $('win'), statusEl = $('status');
+  let mediaEl = $('media');
+  const T = PLTexts.t;   // texte modifiable (voir texts.js et la page /textes)
+
+  // Mode aperçu : la page est affichée dans l'éditeur de textes (/textes?…).
+  // Pas de connexion au serveur : l'aperçu ne compte pas comme un téléphone et ne participe pas au tirage.
+  const PREVIEW = new URLSearchParams(location.search).has('apercu');
+
+  // Identifiant persistant (limite les doubles participations au tirage)
+  let cookie = null;
+  try { cookie = localStorage.getItem('pl_id'); if (!cookie) { cookie = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2); localStorage.setItem('pl_id', cookie); } } catch { cookie = String(Math.random()).slice(2); }
+
+  const phase = Math.random();           // décalage propre à ce téléphone (pour les vagues/scintillements)
+  let state = null, winner = null, offset = 0, bestRtt = Infinity;
+  let ws = null, retry = 0, joined = false;
+
+  // ---------- Connexion ----------
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onopen = () => { retry = 0; bestRtt = Infinity; showStatus(''); ws.send(JSON.stringify({ t: 'hello', cookie })); ping(); };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'pong') {
+        const now = performance.now(), rtt = now - m.c;
+        lastRtt = Math.round(rtt);
+        if (rtt < bestRtt * 1.5) { bestRtt = Math.min(bestRtt, rtt); offset = m.s + rtt / 2 - (performance.timeOrigin + now); }
+      } else if (m.t === 'state') { state = m.s; if (offset === 0) offset = m.s.now - Date.now(); applyMedia(); applyTorch(); }
+      else if (m.t === 'welcome') { myCode = m.code; renderCode(); if (m.texts) PLTexts.set(m.texts); if (m.preload) preload(m.media); }
+      else if (m.t === 'texts') { PLTexts.set(m.texts); }   // textes modifiés depuis la page /textes
+      else if (m.t === 'preload') { preload(m.media); }
+      else if (m.t === 'winner') { showWinner(m.w); }
+      else if (m.t === 'plan') { onPlan(m.plan); }
+    };
+    ws.onclose = () => {
+      showStatus('status.reconnect');
+      setTimeout(connect, Math.min(5000, 500 * 2 ** retry++));
+    };
+  }
+  // Ping toutes les 4 s : sert à caler l'horloge, et renvoie au serveur le dernier aller-retour mesuré (latence)
+  let lastRtt = null;
+  function ping() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'ping', c: performance.now(), rtt: lastRtt })); }
+  setInterval(ping, 4000);
+  // Bandeau d'état en bas de l'écran. On passe la CLÉ du texte ('' = masquer) pour pouvoir le retraduire à chaud.
+  let statusKey = '';
+  function showStatus(key) {
+    statusKey = key;
+    statusEl.textContent = key ? T(key) : ''; statusEl.dataset.k = key;
+    statusEl.style.display = key ? 'block' : 'none';
+  }
+  // Code unique du téléphone (en haut à droite, et sous « GAGNÉ ! »)
+  let myCode = '';
+  function renderCode() {
+    $('code').textContent = myCode;
+    const c = winEl.querySelector('.c'); c.textContent = T('win.code') + ' ' + myCode; c.dataset.k = 'win.code';
+  }
+
+  // ---------- Médias ----------
+  let currentMedia = null;
+  function applyMedia() {
+    const name = state.media;
+    if (name === currentMedia) return;
+    currentMedia = name;
+    const isVideo = name && /\.(mp4|webm|mov)$/i.test(name);
+    const el = document.createElement(isVideo ? 'video' : 'img');
+    el.id = 'media';
+    if (isVideo) { el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true; el.setAttribute('playsinline', ''); }
+    if (name) { el.src = '/media/' + encodeURIComponent(name); el.style.display = 'block'; }
+    // Arrête proprement l'ancien média (une vidéo retirée continuerait sinon à se télécharger)
+    if (mediaEl.tagName === 'VIDEO') { mediaEl.pause(); mediaEl.removeAttribute('src'); mediaEl.load(); }
+    mediaEl.replaceWith(el); mediaEl = el;
+    if (isVideo) el.play().catch(() => {});
+  }
+
+  // ---------- Rendu (moteur partagé engine.js) ----------
+  const fader = new PLEngine.Fader();
+  function frame() {
+    requestAnimationFrame(frame);
+    if (!state) return;
+    const local = performance.now();
+    fader.track(state, local);
+    const out = PLEngine.render(state, fader.current(local), phase, Date.now() + offset, myPos);
+    const hasMedia = !!state.media;
+    const col = `rgb(${out.r | 0},${out.g | 0},${out.b | 0})`;
+    colorEl.style.background = hasMedia ? 'transparent' : col;
+    tintEl.style.background = hasMedia ? col : 'transparent';
+    shadeEl.style.opacity = 1 - out.level;
+    if (state.message) { if (msgEl.textContent !== state.message) msgEl.textContent = state.message; msgEl.style.display = 'flex'; }
+    else msgEl.style.display = 'none';
+    const strobing = state.effect === 'strobe' || state.effect === 'strobe_random';
+    applyTorch(strobing ? out.level > 0.5 : undefined);
+  }
+
+  // ---------- Préchargement des médias (option régie) ----------
+  const preloaded = new Set();
+  function preload(list) {
+    for (const name of list || []) {
+      if (preloaded.has(name)) continue;
+      preloaded.add(name);
+      const url = '/media/' + encodeURIComponent(name);
+      if (/\.(mp4|webm|mov)$/i.test(name)) fetch(url).catch(() => {});
+      else { const i = new Image(); i.src = url; }
+    }
+  }
+
+  // ---------- Gagnant / perdant ----------
+  function showWinner(w) {
+    winner = w;
+    winEl.querySelectorAll('img,video').forEach(e => e.remove());
+    if (!w) { winEl.style.display = 'none'; return; }
+    winEl.style.display = 'flex';
+    winEl.style.background = `rgb(${w.color.join(',')})`;
+    winEl.style.color = w.loser ? '#aaa' : '#000';
+    winEl.querySelector('.t').textContent = w.text;
+    winEl.querySelector('.c').style.display = w.loser ? 'none' : 'block';
+    if (w.media) {
+      const v = /\.(mp4|webm|mov)$/i.test(w.media);
+      const el = document.createElement(v ? 'video' : 'img');
+      el.src = '/media/' + encodeURIComponent(w.media);
+      if (v) { el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true; el.setAttribute('playsinline', ''); }
+      winEl.prepend(el); if (v) el.play().catch(() => {});
+    }
+    winEl.classList.remove('anim'); void winEl.offsetWidth; winEl.classList.add('anim');
+    if (!w.loser && navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+  }
+
+  // ---------- Écran toujours allumé ----------
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && joined) keepAwake(); });
+
+  // ---------- Flash (Android / Chrome uniquement) ----------
+  let torchTrack = null, torchOn = false;
+  const torchPossible = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && /Android/i.test(navigator.userAgent);
+  if (torchPossible) $('torchOpt').hidden = false;
+  async function initTorch() {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      const track = s.getVideoTracks()[0];
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.torch) torchTrack = track; else track.stop();
+    } catch {}
+  }
+  function applyTorch(force) {
+    if (!torchTrack || !state) return;
+    const want = force !== undefined ? (state.torch && force) : (state.torch && state.dim > 0);
+    if (want === torchOn) return;
+    torchOn = want;
+    torchTrack.applyConstraints({ advanced: [{ torch: want }] }).catch(() => {});
+  }
+
+  // ---------- Plan de salle : choix de la zone (prototype) ----------
+  // Le participant touche sa zone sur le plan. La position sert aux effets « vague » et « couleur par zone ».
+  // Le choix est mémorisé dans le téléphone et renvoyé à chaque reconnexion. Il reste valable tant que
+  // la zone existe dans le plan, même si la régie modifie le plan entre-temps.
+  const STAGE_H = 80, ROOM = { x: 20, y: 100, w: 960, h: 600 };   // repères du plan dessiné (scène en haut)
+  let plan = null, myZone = null, myPos = null, pickedZone = null;
+  const zoneKey = () => 'pl_zone';
+  function setZone(id) {
+    myZone = plan && plan.zones.find(z => z.id === id) || null;
+    if (myZone) {
+      // Position au hasard dans la zone : la vague devient plus fluide qu'avec le seul centre
+      myPos = { x: myZone.x + Math.random() * myZone.w, y: myZone.y + Math.random() * myZone.h, color: myZone.color };
+      try { localStorage.setItem(zoneKey(), id); } catch {}
+      $('zoneTag').textContent = '📍 ' + myZone.name; $('zoneTag').style.display = 'block';
+    } else { myPos = null; $('zoneTag').style.display = plan ? 'block' : 'none'; $('zoneTag').textContent = T('zone.tag'); }
+    $('zoneTag').dataset.k = myZone ? '' : 'zone.tag';
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'zone', id: myZone ? myZone.id : null }));
+  }
+  function drawPlan() {
+    const svg = $('zoneSvg');
+    let h = `<rect x="200" y="0" width="600" height="${STAGE_H - 20}" rx="12" fill="#3a3f55"/><text x="500" y="${STAGE_H / 2}" text-anchor="middle" dominant-baseline="middle" font-size="30" font-weight="700" fill="#cfd3e6" data-k="zone.stage">${PLTexts.esc(T('zone.stage'))}</text>`;
+    for (const z of plan.zones) {
+      const x = ROOM.x + z.x * ROOM.w, y = ROOM.y + z.y * ROOM.h, w = z.w * ROOM.w, hh = z.h * ROOM.h;
+      h += `<g class="z${pickedZone === z.id ? ' sel' : ''}" data-id="${z.id}"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="14" fill="rgb(${z.color.join(',')})" fill-opacity=".55" stroke="rgb(${z.color.join(',')})"/>` +
+        `<text x="${x + w / 2}" y="${y + hh / 2}" text-anchor="middle" dominant-baseline="middle">${z.name.replace(/[<&]/g, '')}</text></g>`;
+    }
+    svg.innerHTML = h;
+    svg.querySelectorAll('.z').forEach(g => g.onclick = () => { pickedZone = g.dataset.id; $('zoneOk').disabled = false; drawPlan(); });
+  }
+  function openZonePicker() {
+    if (!plan) return;
+    pickedZone = myZone ? myZone.id : null; $('zoneOk').disabled = !pickedZone;
+    $('zoneTitle').textContent = plan.title || T('zone.title'); $('zoneTitle').dataset.k = 'zone.title';
+    drawPlan(); $('zone').style.display = 'flex';
+  }
+  $('zoneOk').onclick = () => { $('zone').style.display = 'none'; setZone(pickedZone); };
+  $('zoneSkip').onclick = () => { $('zone').style.display = 'none'; setZone(null); };
+  $('zoneTag').onclick = openZonePicker;
+  function onPlan(p) {
+    plan = p;
+    if (!plan) { myZone = null; myPos = null; $('zoneTag').style.display = 'none'; $('zone').style.display = 'none'; return; }
+    let saved = null; try { saved = localStorage.getItem(zoneKey()); } catch {}
+    if (saved && plan.zones.some(z => z.id === saved)) setZone(saved);
+    else { setZone(null); if (joined) openZonePicker(); }
+  }
+
+  // ---------- Démarrage ----------
+  $('go').onclick = async () => {
+    joined = true;
+    if (plan && !myZone) setTimeout(openZonePicker, 300);
+    $('join').style.display = 'none';
+    try { await (document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) || document.documentElement.webkitRequestFullscreen?.()); } catch {}
+    keepAwake();
+    if (torchPossible && $('torchChk').checked) initTorch();
+    if (!window.isSecureContext) showStatus('status.tip');
+    setTimeout(() => statusKey === 'status.tip' && showStatus(''), 5000);
+  };
+  stage.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.().catch(() => {}));
+
+  // ---------- Textes modifiables ----------
+  // Quand les textes changent (régie → page /textes), on réécrit aussi ceux qui sont posés par le script.
+  PLTexts.onChange(() => {
+    renderCode();
+    if (statusKey) statusEl.textContent = T(statusKey);
+    if (!myZone && plan) $('zoneTag').textContent = T('zone.tag');
+    if ($('zone').style.display === 'flex') { $('zoneTitle').textContent = (plan && plan.title) || T('zone.title'); drawPlan(); }
+  });
+  // Textes de l'accueil, avant même la connexion WebSocket (en aperçu, c'est l'éditeur qui les envoie)
+  if (!PREVIEW) PLTexts.load();
+
+  if (PREVIEW) setupPreview();
+  else { connect(); requestAnimationFrame(frame); }
+
+  // ---------- Mode aperçu (éditeur de textes) ----------
+  // L'éditeur envoie les textes en cours de frappe et l'écran à montrer ; un clic sur un texte
+  // demande à l'éditeur d'ouvrir le champ correspondant.
+  function setupPreview() {
+    myCode = 'AB12'; renderCode();
+    const demoPlan = { title: '', zones: [
+      { id: 'a', name: 'Gauche', x: 0.02, y: 0.05, w: 0.3, h: 0.9, color: [255, 90, 90] },
+      { id: 'b', name: 'Centre', x: 0.35, y: 0.05, w: 0.3, h: 0.9, color: [90, 200, 255] },
+      { id: 'c', name: 'Droite', x: 0.68, y: 0.05, w: 0.3, h: 0.9, color: [120, 230, 120] } ] };
+    function showScreen(name) {
+      $('join').style.display = name === 'join' ? 'flex' : 'none';
+      $('zone').style.display = 'none'; showWinner(null); showStatus('');
+      plan = null; myZone = null; $('zoneTag').style.display = 'none';
+      if (name === 'zone') { plan = demoPlan; setZone(null); openZonePicker(); }
+      else if (name === 'winner') showWinner({ text: 'GAGNÉ !', color: [255, 200, 0] });
+      else if (name === 'status') showStatus('status.reconnect');
+      else if (name === 'tip') showStatus('status.tip');
+    }
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data) return;
+      if (e.data.t === 'pl-texts') PLTexts.set(e.data.texts);
+      else if (e.data.t === 'pl-screen') showScreen(e.data.screen);
+    });
+    // Clic sur un texte : capture avant les boutons de la page (« Rejoindre » ne doit rien faire ici)
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-t],[data-t-rich],[data-k]');
+      e.preventDefault(); e.stopPropagation();
+      const key = el && (el.dataset.t || el.dataset.tRich || el.dataset.k);
+      if (key) parent.postMessage({ t: 'pl-focus', key }, location.origin);
+    }, true);
+    const st = document.createElement('style');   // repère visuel des textes cliquables
+    st.textContent = '[data-t]:hover,[data-t-rich]:hover,[data-k]:hover{outline:2px dashed #ffcc33;outline-offset:3px;cursor:pointer}';
+    document.head.append(st);
+    showScreen(new URLSearchParams(location.search).get('ecran') || 'join');
+    parent.postMessage({ t: 'pl-ready' }, location.origin);
+  }
+})();
+</script>
+</body>
+</html>

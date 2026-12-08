@@ -1,0 +1,34 @@
+{
+  "name": "phonelight",
+  "version": "0.8.0",
+  "description": "Téléphones du public pilotés comme des projecteurs (web, Art-Net, tirage au sort)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "AGPL-3.0-only",
+  "author": "Théo Philippot",
+  "homepage": "https://github.com/TheoPhilippot/phonelight#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheoPhilippot/phonelight.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TheoPhilippot/phonelight/issues"
+  },
+  "keywords": [
+    "lumière",
+    "éclairage",
+    "congrès",
+    "événementiel",
+    "téléphones",
+    "public",
+    "osc",
+    "art-net",
+    "companion",
+    "websocket"
+  ]
+}

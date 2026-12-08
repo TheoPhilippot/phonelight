@@ -1,0 +1,28 @@
+# ------------------------------------------------------------
+# Fichiers à ne JAMAIS publier sur GitHub
+# ------------------------------------------------------------
+
+# Données de l'utilisateur : conduite, presets, événements, textes, code PIN.
+# Le serveur recrée ce dossier tout seul au premier lancement.
+data/
+
+# Médiathèque : logos clients, images et vidéos (souvent sous droits).
+# Le serveur recrée ce dossier tout seul au premier lancement.
+public/media/
+
+# Secrets et réglages locaux
+.env
+.env.*
+
+# Dépendances (PhoneLight n'en a pas, mais au cas où)
+node_modules/
+
+# Fichiers système et éditeurs
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Exports et sauvegardes faits à la main
+*.zip

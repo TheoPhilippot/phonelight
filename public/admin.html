@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💡</text></svg>">
+<title>PhoneLight — Régie</title>
+<style>
+  :root { --bg:#0e1014; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a; --text:#e8eaf0; --dim:#8b92a3; --acc:#ffcc33; --rec:#ff3b3b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 18px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  .pill { padding:4px 10px; border-radius:99px; background:var(--panel); border:1px solid var(--line); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .pill b { color:var(--acc); }
+  #conn.off { color:#ff6b6b; }
+  nav { display:flex; gap:4px; margin-left:auto; }
+  nav button { background:transparent; border-color:transparent; color:var(--dim); }
+  nav button.on { background:var(--panel2); color:var(--text); border-color:var(--line); }
+  /* Lien vers l'éditeur de textes (/textes), ouvert dans un nouvel onglet */
+  nav a.navlink { color:var(--dim); text-decoration:none; padding:6px 10px; border-radius:8px; border:1px solid var(--line); white-space:nowrap; }
+  nav a.navlink:hover { color:var(--text); background:var(--panel2); }
+  .tab { display:none; padding:16px 18px; }
+  /* ===== Programmation : une seule page, sans défilement ===== */
+  #tab-live { padding:10px 12px; }
+  #tab-live.on { height:calc(100vh - var(--hdr, 56px)); }
+  .prog { display:grid; grid-template-columns:264px minmax(0,1fr) 320px; gap:10px; height:100%; }
+  .pcol { display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .pcol.left, .pcol.right { overflow-y:auto; scrollbar-width:thin; }
+  .pcol section { margin:0; }
+  .pcol.center .previewSec { flex:0 0 40%; display:flex; flex-direction:column; min-height:0; padding:10px 12px; }
+  .pcol.center #previewWrap { flex:1; min-height:0; }
+  .pcol.center #preview { height:100%; }
+  #gridSec { flex:1; display:flex; flex-direction:column; min-height:0; padding:10px 12px; }
+  .gridbar { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .gridbar .modebtn { padding:7px 14px; font-size:14px; }
+  .gridbar .modebanner { margin:0; padding:4px 10px; font-size:11px; }
+  #gridSec #gridWrap { flex:1; min-height:0; grid-auto-rows:minmax(0,1fr); }
+  #gridSec .cell { min-height:0; }
+  #gridHint { margin-top:6px; }
+  #effects { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+  #effects button { padding:5px 2px; font-size:12px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #effects button kbd { display:none; }
+  .pcol select, .pcol input[type=text] { width:100%; }
+  .empty-ed p { margin:0 0 8px; }
+  .btnrow.three { grid-template-columns:repeat(3,1fr); margin-top:8px; }
+  #cellEditor .ctl { padding:8px 10px; margin:8px 0; }
+  #cellEditor .toggles label { padding:6px 8px; font-size:12px; }
+  #cellEditor .big-range { margin:4px 0 0; }
+  #cellEditor #ceContent { font-size:11px; }
+  /* Écrans étroits : on revient à une page qui défile */
+  @media (max-width:1150px) {
+    #tab-live.on { height:auto; }
+    .prog { grid-template-columns:1fr; height:auto; }
+    .pcol.center .previewSec { flex:none; height:320px; }
+    #gridSec { flex:none; height:520px; }
+  }
+  .tab.on { display:block; }
+  .cols { display:grid; grid-template-columns:260px minmax(0,1fr) 330px; gap:16px; }
+  @media (max-width:1200px) { .cols { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:16px; }
+  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 10px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  section h2 .sp { flex:1; }
+  button { background:#232733; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:#4a5163; }
+  button.on { background:var(--acc); color:#000; border-color:var(--acc); }
+  button.big { padding:13px; font-size:15px; font-weight:700; width:100%; }
+  button.danger { border-color:#6b2b2b; }
+  button.sm { padding:4px 8px; font-size:12px; }
+  button.rec { background:var(--rec); border-color:var(--rec); color:#fff; animation:blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.55 } }
+  kbd { font:11px ui-monospace,Menlo,monospace; background:#0b0d11; border:1px solid var(--line); border-radius:4px; padding:1px 5px; color:var(--dim); }
+  button.on kbd { color:#000; background:rgba(255,255,255,.4); border-color:transparent; }
+  .grid { display:grid; gap:6px; }
+  .row { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  .row > label:first-child { min-width:78px; color:var(--dim); }
+  input[type=range] { flex:1; accent-color:var(--acc); }
+  input[type=text], input[type=number], input[type=password], input[type=url], select { background:#0b0d11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 8px; font:inherit; width:100%; min-width:0; }
+  input[type=color] { width:44px; height:32px; border:1px solid var(--line); border-radius:8px; background:#0b0d11; padding:2px; flex:none; }
+  .hint { color:var(--dim); font-size:12px; }
+  code { font:12px ui-monospace,Menlo,monospace; background:#0b0d11; padding:1px 5px; border-radius:4px; }
+
+  /* Couleurs */
+  /* Cartes compactes de la colonne gauche */
+  section.compact { padding:10px 12px; margin-bottom:12px; }
+  section.compact h2 { margin-bottom:8px; }
+  .row.tight { margin:6px 0 0; gap:6px; }
+  .row.tight input[type=range] { min-width:0; }
+  .mini-l { color:var(--dim); font-size:12px; }
+  .num { width:34px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  /* Nuancier compact : pastilles, nom au survol et sous le nuancier */
+  #swatches { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; max-height:84px; overflow:auto; }
+  .sw { height:24px; border-radius:6px; border:2px solid transparent; position:relative; padding:0; }
+  .sw span { display:none; }
+  .sw i { position:absolute; left:2px; top:1px; font-style:normal; font-size:9px; line-height:1; color:#000; background:rgba(255,255,255,.75); border-radius:3px; padding:1px 2px; }
+  .sw.cur { border-color:#fff; box-shadow:0 0 0 1px #000 inset; }
+  .swname { display:flex; align-items:center; gap:6px; margin:4px 0; font-size:12px; min-height:16px; }
+  #swCur { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  /* Faders de la carte Sortie */
+  .fader { display:grid; grid-template-columns:52px minmax(0,1fr) 46px; align-items:center; gap:8px; margin:4px 0; font-size:13px; }
+  .fader label { color:var(--dim); }
+  .fader span, .fader b { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fader.master label { color:var(--text); font-weight:700; }
+  .fader.master b { color:var(--acc); }
+  .fader.master input { accent-color:var(--acc); height:22px; }
+  .btnrow { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-top:8px; }
+  .btnrow.two { grid-template-columns:1fr 1fr; margin-top:4px; }
+  .btnrow button { padding:7px 4px; font-size:13px; }
+
+  /* Grille de presets */
+  #gridWrap { display:grid; gap:6px; }
+  .cell { position:relative; min-height:74px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); padding:6px 7px; text-align:left; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; user-select:none; }
+  .cell.empty { background:transparent; border-style:dashed; color:#3d4351; }
+  .cell .n { font:10px ui-monospace,Menlo,monospace; opacity:.7; }
+  .cell .nm { font-weight:700; font-size:13px; line-height:1.15; word-break:break-word; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  .cell .tags { font-size:10px; opacity:.85; display:flex; gap:4px; flex-wrap:wrap; }
+  .cell .tags span { background:rgba(0,0,0,.45); border-radius:4px; padding:0 4px; }
+  .cell .bar { position:absolute; left:0; right:0; top:0; height:5px; }
+  .cell.active { outline:3px solid #fff; outline-offset:-1px; }
+  .cell.latched { outline:3px solid var(--acc); outline-offset:-1px; box-shadow:0 0 18px rgba(255,204,51,.35); }
+  .cell .mode { position:absolute; right:6px; top:6px; font-size:12px; opacity:.9; }
+  .cell.pressed { transform:scale(.97); }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:0; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; padding:10px 6px; font-weight:600; background:#11141a; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--acc); color:#000; }
+  .ctl { background:#11141a; border:1px solid var(--line); border-radius:10px; padding:10px 12px 12px; margin:10px 0; }
+  .ctl-h { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:600; }
+  .ctl-h input[type=number] { width:70px; text-align:right; padding:4px 6px; }
+  .ctl-h b { font-size:18px; color:var(--acc); font-variant-numeric:tabular-nums; }
+  .big-range { -webkit-appearance:none; appearance:none; width:100%; height:14px; border-radius:7px; border:1px solid var(--line); outline:none;
+    background:linear-gradient(to right, var(--acc) var(--p,0%), #0b0d11 var(--p,0%)); margin:8px 0 4px; }
+  .big-range::-webkit-slider-thumb { -webkit-appearance:none; width:30px; height:30px; border-radius:50%; background:#fff; border:4px solid var(--acc); cursor:grab; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  .big-range::-moz-range-thumb { width:24px; height:24px; border-radius:50%; background:#fff; border:4px solid var(--acc); cursor:grab; }
+  .big-range:disabled { opacity:.35; }
+  .ticks { position:relative; height:14px; font-size:10px; color:var(--dim); }
+  .ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+  .ticks span:first-child { transform:none; } .ticks span:last-child { transform:translateX(-100%); }
+  /* Boutons de mode de la grille (Enregistrer / Éditer), bien visibles */
+  .modebar { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .modebtn { padding:12px 10px; font-size:15px; font-weight:700; border-radius:10px; border-width:2px; }
+  .modebtn.rec { background:var(--rec); border-color:var(--rec); color:#fff; animation:blink 1s infinite; }
+  .modebtn.on { background:#3b82f6; border-color:#3b82f6; color:#fff; }
+  .modebanner { display:none; text-align:center; font-weight:800; letter-spacing:.06em; padding:7px; border-radius:8px; margin-bottom:10px; font-size:13px; }
+  #gridSec.editmode { border-color:#3b82f6; box-shadow:0 0 0 2px #3b82f6 inset; }
+  #gridSec.editmode .modebanner { display:block; background:#3b82f6; color:#fff; }
+  .gridbar .modebanner { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #gridSec.recmode { border-color:var(--rec); box-shadow:0 0 0 2px var(--rec) inset; }
+  #gridSec.recmode .modebanner { display:block; background:var(--rec); color:#fff; }
+  /* Média en cours dans l'aperçu */
+  #previewWrap { position:relative; }
+  #previewMedia { position:absolute; right:10px; bottom:10px; width:54px; height:54px; border-radius:8px; border:2px solid var(--acc); background:#000 center/cover no-repeat; display:none; z-index:2; }
+  #previewMedia span { display:none !important; font-size:10px; color:var(--acc); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .saved { color:#4ade80; font-size:12px; font-weight:600; opacity:0; transition:opacity .3s; margin-left:auto; text-transform:none; letter-spacing:0; }
+  .saved.show { opacity:1; }
+  .toggles { display:grid; gap:6px; margin:4px 0 10px; }
+  .toggles label { display:flex; align-items:center; gap:8px; background:#11141a; border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; }
+  .toggles input { width:18px; height:18px; accent-color:#3b82f6; }
+  .evlist { display:grid; gap:8px; }
+  .evitem { display:flex; align-items:center; gap:10px; background:#11141a; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .evitem b { font-size:14px; } .evitem .meta { color:var(--dim); font-size:12px; }
+  .evitem .sp { flex:1; }
+  .evitem.cur { border-color:var(--acc); }
+  .mchk { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 12px; max-height:220px; overflow:auto; background:#0b0d11; border:1px solid var(--line); border-radius:8px; padding:8px; margin:6px 0; }
+  .mchk label { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--text); }
+  .tag { font-size:10px; background:#3a2a10; color:#ffd88a; border-radius:4px; padding:0 5px; }
+  .warn { background:#3a2a10; border:1px solid #7a5a1a; color:#ffd88a; border-radius:8px; padding:8px 10px; font-size:12px; margin:8px 0; }
+  .netopt { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; margin:6px 0; cursor:pointer; background:#11141a; }
+  .netopt.on { border-color:var(--acc); }
+  .netopt code { font-size:13px; }
+  .netopt small { color:var(--dim); margin-left:auto; }
+  .cell.sel { outline:3px dashed var(--acc); outline-offset:-1px; }
+  .cell.over { outline:3px solid var(--acc); }
+  .recmode .cell { cursor:copy; } .recmode .cell:hover { outline:2px solid var(--rec); }
+  .chk { display:flex; flex-wrap:wrap; gap:10px; }
+  .chk label { display:flex; align-items:center; gap:4px; color:var(--text); }
+
+  /* Grand aperçu de la salle : c'est lui qu'on regarde en programmant */
+  #preview { display:block; width:100%; height:clamp(240px, 34vh, 380px); border-radius:10px; border:1px solid var(--line); background:#050409; }
+  #pvMsg { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:80%; text-align:center; font-weight:800; font-size:22px; text-shadow:0 2px 10px #000; pointer-events:none; }
+  #pad { height:40px; border-radius:8px; cursor:crosshair; position:relative; touch-action:none;
+    background:linear-gradient(to bottom,transparent,#000),linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00); }
+  #pad .dot { position:absolute; width:18px; height:18px; margin:-9px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #000; pointer-events:none; }
+  #effects { grid-template-columns:repeat(3,1fr); }
+  #effects button[data-fx^=strobe] { border-color:#5a4a1a; }
+  #winners { font:15px ui-monospace,Menlo,monospace; display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  #winners span { background:var(--acc); color:#000; padding:3px 8px; border-radius:6px; font-weight:700; }
+
+  /* Couleurs (édition) */
+  .clist { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:8px; }
+  .citem { display:flex; gap:6px; align-items:center; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:6px; }
+  .citem .idx { width:26px; text-align:center; color:var(--dim); font:12px ui-monospace,monospace; }
+
+  /* Médias */
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:26px; text-align:center; color:var(--dim); cursor:pointer; }
+  #drop.over { border-color:var(--acc); color:var(--text); }
+  .mlist { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
+  .mcard { background:var(--panel2); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .mcard .th { aspect-ratio:9/16; max-height:220px; width:100%; background:#000 center/contain no-repeat; display:block; object-fit:contain; }
+  .mcard .info { padding:8px; font-size:12px; }
+  .mcard .info b { display:block; word-break:break-all; font-size:12px; }
+  .mcard .acts { display:flex; gap:4px; flex-wrap:wrap; padding:0 8px 8px; }
+  .mcard.live { border-color:var(--acc); }
+  .bar2 { height:6px; background:#0b0d11; border-radius:3px; overflow:hidden; margin-top:6px; } .bar2 div { height:100%; background:var(--acc); width:0; }
+
+  /* QR */
+  .qrcols { display:grid; grid-template-columns:380px 1fr; gap:16px; }
+  @media (max-width:900px) { .qrcols { grid-template-columns:1fr; } }
+  #qrCanvas { width:100%; max-width:520px; aspect-ratio:1; border-radius:12px; display:block; margin:auto; }
+  #qrFull { position:fixed; inset:0; background:#fff; z-index:50; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh; cursor:pointer; }
+  #qrFull canvas { width:min(75vh,85vw); height:min(75vh,85vw); }
+  #qrFull div { font:800 5vh system-ui,sans-serif; color:#000; text-align:center; }
+
+  table.keys { width:100%; border-collapse:collapse; font-size:12px; }
+  table.keys td { padding:4px 6px 4px 0; border-bottom:1px solid #20242d; vertical-align:top; }
+  #login { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:60; }
+  #login form { width:300px; display:grid; gap:10px; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#2b3140; padding:8px 14px; border-radius:8px; display:none; z-index:70; }
+</style>
+</head>
+<body>
+<div id="login">
+  <form id="loginForm" onsubmit="return false">
+    <h1 style="margin:0 0 6px">PhoneLight — Régie</h1>
+    <input type="password" id="pw" placeholder="Mot de passe" autofocus autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button class="big" type="submit">Entrer</button>
+    <div class="hint" id="loginState">Connexion au serveur…</div>
+    <div class="hint" id="loginErr" style="color:#ff8a8a"></div>
+  </form>
+</div>
+<script>
+  // Diagnostic : si un script plante (fichier manquant, navigateur trop ancien…),
+  // on l'affiche sur l'écran de connexion au lieu de ne rien faire.
+  window.addEventListener('error', function (e) {
+    var el = document.getElementById('loginErr');
+    if (el) el.textContent = 'Erreur dans la page : ' + (e.message || 'inconnue') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '');
+  });
+  window.addEventListener('load', function () {
+    var missing = [];
+    if (typeof PLEngine === 'undefined') missing.push('public/engine.js');
+    if (typeof PLQR === 'undefined') missing.push('public/qr.js');
+    if (missing.length) document.getElementById('loginErr').textContent =
+      'Fichier manquant sur le serveur : ' + missing.join(', ') + '. Recopiez le dossier public/ complet.';
+  });
+</script>
+
+<header>
+  <h1>💡 PhoneLight</h1>
+  <span class="pill" id="conn">Connexion…</span>
+  <span class="pill"><b id="count">0</b> téléphones</span>
+  <span class="pill" id="lat" title="Aller-retour réseau mesuré par les téléphones : médiane, et 9 téléphones sur 10 en dessous de…">latence —</span>
+  <span class="pill" id="srcPill" hidden>Source : <button class="sm" id="srcAdmin">Régie</button> <button class="sm" id="srcArt">Art-Net</button></span>
+  <nav id="tabs">
+    <button data-tab="live" class="on">Programmation</button>
+    <button data-tab="draw">Tirage</button>
+    <button data-tab="colors">Couleurs</button>
+    <button data-tab="media">Médias</button>
+    <button data-tab="qr">QR code</button>
+    <button data-tab="events">Événements</button>
+    <button data-tab="settings">Réglages & OSC</button>
+    <a class="navlink" href="/textes" target="_blank" title="Modifier les textes des pages participants, Live et présentation">✎ Textes</a>
+  </nav>
+</header>
+
+<!-- ================= LIVE ================= -->
+<div class="tab on" id="tab-live">
+  <!-- Programmation : tout tient sur un écran (gauche : réglages manuels / centre : aperçu + grille / droite : éditeur) -->
+  <div class="prog">
+
+    <!-- ===== Gauche : réglages manuels ===== -->
+    <div class="pcol left">
+      <section class="compact">
+        <h2>Couleur <span class="sp"></span><span class="hint" title="Touches 1 à 9">1–9</span></h2>
+        <div id="swatches"></div>
+        <div class="swname"><span id="swCur"></span><span class="hint" id="swName"></span></div>
+        <div id="pad" title="Glisser : horizontal = teinte, vertical = intensité. Clic droit = noir."><div class="dot" id="dot" style="display:none"></div></div>
+        <div class="row tight">
+          <input type="color" id="picker" value="#ffffff" title="Couleur libre">
+          <label class="mini-l">Fondu</label><input type="range" id="colorFade" min="0" max="50" value="0"><span id="colorFadeV" class="hint num">0 s</span>
+        </div>
+      </section>
+      <section class="compact">
+        <h2>Sortie & média</h2>
+        <div class="fader master"><label for="master">Master</label><input type="range" id="master" min="0" max="100" value="100"><b id="masterV">100 %</b></div>
+        <div class="fader"><label for="dim" title="Flèches haut / bas">Niveau</label><input type="range" id="dim" min="0" max="100" value="0"><span id="dimV">0 %</span></div>
+        <div class="btnrow">
+          <button id="bo" class="danger" title="Noir (B)">Noir</button>
+          <button id="full" title="Plein feu (F)">Plein</button>
+          <button id="flash" title="Flash plein feu, maintenu (Espace)">Flash</button>
+          <button id="torch" title="Lampe torche, Android seulement (T)">Torche</button>
+        </div>
+        <select id="media" title="Média affiché" style="margin-top:8px"></select>
+        <input type="text" id="message" placeholder="Message sur les écrans (Entrée)" style="margin-top:6px">
+      </section>
+      <section class="compact">
+        <h2>Effets <span class="sp"></span><span class="hint" id="speedV">1.0×</span></h2>
+        <div id="effects"></div>
+        <div class="fader" style="margin-top:6px"><label for="speed" title="Flèches gauche / droite">Vitesse</label><input type="range" id="speed" min="10" max="400" value="100"><span></span></div>
+      </section>
+    </div>
+
+    <!-- ===== Centre : aperçu de la salle + grille de presets ===== -->
+    <div class="pcol center">
+      <section class="previewSec">
+        <h2>Aperçu salle <span class="sp"></span><span class="hint" id="pvInfo"></span></h2>
+        <div id="previewWrap">
+          <canvas id="preview"></canvas>
+          <div id="pvMsg"></div>
+          <div id="previewMedia" title="Média en cours"><span></span></div>
+        </div>
+      </section>
+      <section id="gridSec">
+        <div class="gridbar">
+          <h2 style="margin:0">Presets</h2>
+          <div class="modebanner" id="modeBanner"></div>
+          <span class="sp"></span>
+          <button class="sm" id="relAll" title="Relâche toutes les cases actives (OSC /phonelight/release)">Release tout</button>
+          <button class="sm" id="clrBase" title="Priorité au dernier pris (LTP) : un réglage manuel passe devant les cases actives jusqu'au Clear (OSC /phonelight/clear)">Clear</button>
+          <button class="modebtn" id="recBtn">● Enregistrer</button>
+          <button class="modebtn" id="editBtn">✎ Mode édition</button>
+        </div>
+        <div class="row chk" id="recFilter" style="display:none">
+          <span class="hint">Enregistrer :</span>
+          <label><input type="checkbox" value="color" checked> Couleur</label>
+          <label><input type="checkbox" value="dim" checked> Intensité</label>
+          <label><input type="checkbox" value="effect" checked> Effet</label>
+          <label><input type="checkbox" value="media" checked> Média</label>
+          <label><input type="checkbox" value="message"> Message</label>
+          <label><input type="checkbox" value="torch"> Torche</label>
+          <span class="hint">→ cliquez une case</span>
+        </div>
+        <div id="gridWrap"></div>
+        <div class="hint" id="gridHint">Clic = envoyer le preset. OSC : <code>/phonelight/preset/N</code></div>
+      </section>
+    </div>
+
+    <!-- ===== Droite : éditeur de la case sélectionnée ===== -->
+    <div class="pcol right">
+      <section id="cellEmpty" class="compact empty-ed">
+        <h2>Éditeur de case</h2>
+        <p class="hint">Passez en <b>✎ Mode édition</b> puis cliquez une case de la grille pour régler son nom, son mode (Go, Flash, Toggle), ses fondus, son média et son intensité.</p>
+        <p class="hint">Pour créer un preset : réglez la salle avec les commandes de gauche, cliquez <b>● Enregistrer</b>, puis une case vide.</p>
+      </section>
+      <section id="cellEditor" class="compact" style="display:none">
+        <h2>Case <span id="ceNum"></span><span class="saved" id="ceSaved">✓ Enregistré</span><span class="sp"></span><button class="sm" id="ceClose" title="Fermer">✕</button></h2>
+        <div class="toggles">
+          <label><input type="checkbox" id="edLive" checked> 📡 Envoyer la case en direct à la sélection</label>
+          <label><input type="checkbox" id="edAuto" checked> ⟳ Les réglages de gauche s'enregistrent dans la case</label>
+        </div>
+        <div class="row tight"><input type="text" id="ceName" maxlength="40" placeholder="Nom de la case"><input type="color" id="ceBtn" title="Couleur du bouton"><button class="sm" id="ceBtnAuto" title="Couleur du bouton automatique">Auto</button></div>
+        <div class="ctl">
+          <div class="seg" id="ceMode">
+            <button data-m="go">▶ Go</button><button data-m="flash">⚡ Flash</button><button data-m="toggle">⇄ Toggle</button>
+          </div>
+          <div class="hint" id="ceModeHint" style="margin-top:6px"></div>
+        </div>
+        <div class="ctl">
+          <div class="ctl-h"><span>Fondu in</span><span><input type="number" id="ceFadeN" min="0" max="60" step="0.1" value="0"> s</span></div>
+          <input type="range" class="big-range" id="ceFade" min="0" max="1000" value="0">
+          <div class="ctl-h" style="margin-top:8px"><span>Fondu out</span><span><input type="number" id="ceFadeOutN" min="0" max="60" step="0.1" value="0"> s</span></div>
+          <input type="range" class="big-range" id="ceFadeOut" min="0" max="1000" value="0">
+        </div>
+        <div class="ctl">
+          <div class="ctl-h"><span>Intensité</span><b id="ceDimV">—</b></div>
+          <input type="range" class="big-range" id="ceDim" min="0" max="100" value="100">
+          <div class="ctl-h" style="margin-top:8px"><span>Média</span></div>
+          <select id="ceMedia"></select>
+        </div>
+        <div class="hint" id="ceContent"></div>
+        <div class="btnrow three">
+          <button id="ceGo">▶ Tester</button>
+          <button id="ceStore" title="Remplacer le contenu de la case par l'état actuel">Remplacer</button>
+          <button id="ceClear" class="danger">Effacer</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TIRAGE AU SORT ================= -->
+<div class="tab" id="tab-draw">
+  <div style="max-width:520px">
+    <section>
+      <h2>🎲 Tirage au sort</h2>
+      <div class="row"><label>Gagnants</label><input type="number" id="dCount" value="10" min="1"></div>
+      <div class="row"><label>Texte</label><input type="text" id="dText" value="GAGNÉ !"></div>
+      <div class="row"><label>Média</label><select id="dMedia"></select></div>
+      <div class="row"><label>Couleur</label><input type="color" id="dColor" value="#ffc800"></div>
+      <div class="row"><label>Perdants</label><input type="text" id="dLoser" placeholder="(vide = rien ne change)"></div>
+      <div class="row chk"><label><input type="checkbox" id="dExcl" checked> Exclure les anciens gagnants</label></div>
+      <button class="big" id="drawBtn" style="background:var(--acc);color:#000">Tirer au sort <kbd>D</kbd></button>
+      <div id="winners"></div>
+      <div class="grid" style="margin-top:10px;grid-template-columns:1fr 1fr">
+        <button id="clearW">Effacer écrans</button>
+        <button id="resetPast" class="danger">Réinitialiser historique</button>
+      </div>
+      <div class="hint" id="pastInfo" style="margin-top:6px"></div>
+    </section>
+  </div>
+</div>
+
+<!-- ================= COULEURS ================= -->
+<div class="tab" id="tab-colors">
+  <section>
+    <h2>Bibliothèque de couleurs <span class="sp"></span>
+      <button class="sm" id="cAddCur">+ Ajouter la couleur actuelle</button>
+      <button class="sm" id="cAdd">+ Nouvelle couleur</button></h2>
+    <div class="hint" style="margin-bottom:10px">Les 9 premières sont sur les touches 1 à 9. OSC : <code>/phonelight/color/N</code> ou <code>/phonelight/color/nom</code>. Les modifications sont enregistrées automatiquement.</div>
+    <div class="clist" id="clist"></div>
+  </section>
+</div>
+
+<!-- ================= MEDIAS ================= -->
+<div class="tab" id="tab-media">
+  <section>
+    <h2>Médiathèque <span class="sp"></span><span class="hint" id="mTotal"></span></h2>
+    <div id="drop">Glissez des images ou vidéos ici, ou <u>cliquez pour choisir</u><br><span class="hint">png, jpg, gif, webp, svg, mp4, webm — vidéos courtes en 720p conseillées</span>
+      <input type="file" id="fileIn" multiple accept="image/*,video/mp4,video/webm,video/quicktime" hidden></div>
+    <div id="uploads"></div>
+    <div class="row chk" style="margin:12px 0"><label><input type="checkbox" id="preloadChk"> Précharger toute la médiathèque sur les téléphones à la connexion</label>
+      <span class="hint">(cues instantanées, mais consomme du débit Wi-Fi)</span></div>
+    <div class="mlist" id="mlist"></div>
+  </section>
+</div>
+
+<!-- ================= QR ================= -->
+<div class="tab" id="tab-qr">
+  <div class="qrcols">
+    <section>
+      <h2>QR code client</h2>
+      <div class="row"><label>Adresse</label><input type="url" id="qUrl" placeholder="https://xxxx.trycloudflare.com/"></div>
+      <div class="row"><label></label><button class="sm" id="qUseHere">Utiliser l'adresse de cette page</button></div>
+      <div class="row"><label>Logo</label><select id="qLogo"></select></div>
+      <div class="row"><label></label><button class="sm" id="qUpload">Importer un logo…</button><input type="file" id="qFile" accept="image/*" hidden></div>
+      <div class="row"><label>Taille logo</label><input type="range" id="qSize" min="8" max="30" value="22"><span id="qSizeV" class="hint" style="width:36px">22%</span></div>
+      <div class="row"><label>Couleurs</label><input type="color" id="qFg" value="#000000"><span class="hint">sur</span><input type="color" id="qBg" value="#ffffff"></div>
+      <div class="row"><label>Titre</label><input type="text" id="qTitle" placeholder="Scannez pour participer"></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+        <button id="qDl">⬇ Télécharger PNG</button>
+        <button id="qProj">⛶ Projeter</button>
+      </div>
+      <div id="qWarn"></div>
+      <div class="hint" style="margin-top:10px" id="qInfo"></div>
+      <div class="hint" style="margin-top:6px">Correction d'erreur maximale (30 %), ce qui permet le logo au centre. Gardez un fort contraste et <b>testez toujours le scan</b> avec 2 ou 3 téléphones avant l'événement.</div>
+    </section>
+    <section><canvas id="qrCanvas"></canvas></section>
+  </div>
+</div>
+<div id="qrFull"><canvas id="qrFullCanvas"></canvas><div id="qrFullTitle"></div></div>
+
+<!-- ================= EVENEMENTS ================= -->
+<div class="tab" id="tab-events">
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <div>
+      <section>
+        <h2>Événement en cours</h2>
+        <div class="row"><label>Nom</label><input type="text" id="evName" maxlength="80" placeholder="ex. Congrès Lyon 2026"></div>
+        <div class="hint">Affiché sur la page Live et utilisé comme nom de fichier à l'enregistrement.</div>
+      </section>
+      <section>
+        <h2>💾 Enregistrer dans mes événements</h2>
+        <div class="chk" id="evSaveParts">
+          <label><input type="checkbox" value="grid" checked> Grille & presets</label>
+          <label><input type="checkbox" value="colors" checked> Couleurs</label>
+          <label><input type="checkbox" value="qr" checked> QR code</label>
+          <label><input type="checkbox" value="texts" checked> Textes</label>
+        </div>
+        <button class="big" id="evSave" style="margin-top:10px">💾 Enregistrer l'événement</button>
+        <div class="hint" style="margin-top:6px">Enregistré sur cet ordinateur (<code>data/events/</code>). Les médias restent dans la médiathèque.</div>
+      </section>
+      <section>
+        <h2>Mes événements</h2>
+        <div class="row chk" style="margin-top:0"><span class="hint">Au chargement, remplacer :</span>
+          <label><input type="checkbox" class="evLoadPart" value="grid" checked> Grille & presets</label>
+          <label><input type="checkbox" class="evLoadPart" value="colors" checked> Couleurs</label>
+          <label><input type="checkbox" class="evLoadPart" value="qr" checked> QR code</label>
+          <label><input type="checkbox" class="evLoadPart" value="texts" checked> Textes</label>
+        </div>
+        <div class="evlist" id="evList"></div>
+      </section>
+    </div>
+    <div>
+      <section>
+        <h2>⬇ Exporter un fichier .zip</h2>
+        <div class="hint" style="margin-bottom:8px">Pour emporter l'événement sur un autre ordinateur ou l'archiver. Le zip contient la conduite et les médias.</div>
+        <div class="chk" id="exParts">
+          <label><input type="checkbox" value="grid" checked> Grille & presets</label>
+          <label><input type="checkbox" value="colors" checked> Couleurs</label>
+          <label><input type="checkbox" value="qr" checked> QR code</label>
+          <label><input type="checkbox" value="texts" checked> Textes</label>
+        </div>
+        <div class="chk" style="margin-top:8px" id="exMedia">
+          <span class="hint">Médias :</span>
+          <label><input type="radio" name="exMedia" value="used" checked> utilisés par les presets et le QR</label>
+          <label><input type="radio" name="exMedia" value="all"> toute la médiathèque</label>
+          <label><input type="radio" name="exMedia" value="none"> aucun</label>
+        </div>
+        <div class="hint" id="exInfo" style="margin-top:6px"></div>
+        <button class="big" id="exBtn" style="margin-top:10px">⬇ Exporter le .zip</button>
+      </section>
+      <section>
+        <h2>⬆ Importer un fichier .zip</h2>
+        <button class="big" id="imPick">Choisir un fichier .zip…</button>
+        <input type="file" id="imFile" accept=".zip,application/zip" hidden>
+        <div id="imPanel" style="display:none;margin-top:12px">
+          <div id="imSummary" class="hint"></div>
+          <div class="chk" id="imParts" style="margin:8px 0"></div>
+          <div class="row" style="margin:6px 0 0"><span class="hint">Médias à importer :</span><span class="sp" style="flex:1"></span><button class="sm" id="imAll">Tout</button><button class="sm" id="imNone">Rien</button></div>
+          <div class="mchk" id="imMedia"></div>
+          <div class="chk"><label><input type="checkbox" id="imOverwrite"> Remplacer les médias qui existent déjà</label></div>
+          <div class="chk" style="margin-top:6px"><label><input type="checkbox" id="imSaveEv" checked> Ajouter aussi à « Mes événements »</label></div>
+          <button class="big" id="imApply" style="margin-top:10px;background:var(--acc);color:#000">Importer la sélection</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ================= REGLAGES ================= -->
+<div class="tab" id="tab-settings">
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <div>
+      <section>
+        <h2>Réseau — adresse publique</h2>
+        <div class="hint" style="margin-bottom:6px">L'adresse que les téléphones ouvrent, et donc celle du QR code. Choisissez l'adresse du réseau sur lequel sont les téléphones.</div>
+        <div class="row" style="margin:4px 0 8px"><button class="sm" id="netDetect">⟳ Re-détecter le réseau</button><span class="hint" id="netDetected"></span></div>
+        <div id="netList"></div>
+        <label class="netopt" id="netCustomOpt"><input type="radio" name="net" value="custom"><span>Adresse personnalisée (tunnel Cloudflare, nom de domaine…)</span></label>
+        <input type="url" id="netCustom" placeholder="https://xxxx.trycloudflare.com/">
+        <div id="netWarn"></div>
+        <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Le téléphone n'arrive pas à se connecter ?</summary>
+          <ol class="hint" style="padding-left:18px;margin:8px 0 0">
+            <li>Le téléphone doit être sur le <b>même Wi-Fi</b> que cet ordinateur (pas en 4G, pas sur le réseau « invité » de la box).</li>
+            <li>Pare-feu macOS : Réglages Système → Réseau → Pare-feu → Options → autoriser les connexions entrantes pour <b>node</b>.</li>
+            <li>Certaines box ou Wi-Fi d'entreprise isolent les appareils entre eux : dans ce cas, utilisez un tunnel Cloudflare et l'adresse personnalisée.</li>
+            <li>Tapez d'abord l'adresse à la main dans Safari/Chrome sur le téléphone : si la page s'ouvre, le QR code fonctionnera.</li>
+          </ol>
+        </details>
+        <div class="hint" style="margin-top:10px" id="portsInfo"></div>
+      </section>
+      <section>
+        <h2>Grille de presets</h2>
+        <div class="row"><label>Colonnes</label><input type="number" id="gCols" min="1" max="16"><label style="flex:none;color:var(--dim)">Lignes</label><input type="number" id="gRows" min="1" max="16"><button id="gApply">Appliquer</button></div>
+        <div class="hint">Réduire la grille masque les cases au-delà, sans les effacer.</div>
+      </section>
+      <section>
+        <h2>Plan de salle <span class="tag">prototype</span></h2>
+        <div class="hint" style="margin-bottom:10px">Dessinez les zones de la salle. Une fois le plan activé, chaque participant touche sa zone après « Rejoindre » : les effets « Vague gauche → droite », « Vague scène → fond » et « Couleur par zone » suivent alors la vraie position des téléphones.</div>
+        <a class="btn" href="/plan" target="_blank" style="display:inline-block;text-decoration:none;background:#232733;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--text)">🗺 Ouvrir l'éditeur de plan</a>
+      </section>
+      <section>
+        <h2>Page Live (tablette régisseur / client) <span class="sp"></span><span class="hint" id="liveCount"></span></h2>
+        <div class="hint">Une page simplifiée avec uniquement les boutons de la grille, à donner à un régisseur ou à un client. Elle ne permet ni de modifier les presets ni d'accéder aux réglages.</div>
+        <div style="display:flex;gap:14px;align-items:center;margin:10px 0">
+          <canvas id="liveQr" width="220" height="220" style="width:110px;height:110px;border-radius:8px;flex:none"></canvas>
+          <div style="min-width:0">
+            <div class="hint">Adresse à ouvrir sur la tablette :</div>
+            <code id="liveUrl" style="font-size:14px;word-break:break-all"></code>
+            <div class="row" style="margin-top:10px"><label style="min-width:0">Code PIN</label><input type="text" id="livePin" inputmode="numeric" maxlength="8" style="width:110px;font-size:18px;letter-spacing:.2em;text-align:center"><button class="sm" id="livePinSave">Changer</button></div>
+          </div>
+        </div>
+        <div class="hint" style="margin-bottom:4px">Commandes disponibles sur la page Live :</div>
+        <div class="chk" id="livePerms">
+          <label><input type="checkbox" value="dim"> Intensité générale</label>
+          <label><input type="checkbox" value="blackout"> Bouton Noir</label>
+          <label><input type="checkbox" value="flash"> Bouton Flash</label>
+          <label><input type="checkbox" value="draw"> Tirage au sort</label>
+        </div>
+      </section>
+      <section>
+        <h2>Raccourcis clavier</h2>
+        <table class="keys">
+          <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Couleurs 1 à 9 de la bibliothèque</td></tr>
+          <tr><td><kbd>B</kbd> <kbd>0</kbd> / <kbd>F</kbd></td><td>Noir / plein feu</td></tr>
+          <tr><td><kbd>Espace</kbd></td><td>Flash (maintenu)</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>←</kbd> <kbd>→</kbd></td><td>Intensité ±10 % / vitesse</td></tr>
+          <tr><td><kbd>S</kbd> / <kbd>X</kbd></td><td>Strobe foule / strobe aléatoire</td></tr>
+          <tr><td><kbd>N</kbd> <kbd>P</kbd> <kbd>W</kbd> <kbd>K</kbd> <kbd>R</kbd> <kbd>C</kbd> <kbd>A</kbd></td><td>Fixe, Pulse, Vague, Scintille, Arc-en-ciel, Cycle, Aléatoire</td></tr>
+          <tr><td><kbd>T</kbd> / <kbd>D</kbd></td><td>Torche / tirage au sort</td></tr>
+          <tr><td><kbd>Échap</kbd></td><td>Effacer gagnants et message</td></tr>
+        </table>
+      </section>
+    </div>
+    <div>
+      <section>
+        <h2>Bitfocus Companion (OSC)</h2>
+        <div id="oscInfo" class="hint"></div>
+        <table class="keys" style="margin-top:10px">
+          <tr><td><code>/phonelight/preset/N</code> [1/0]</td><td>Case N de la grille. Pour un bouton Flash : 1 à l'appui, 0 au relâchement (actions « press » et « release » de Companion)</td></tr>
+          <tr><td><code>/phonelight/color/N</code></td><td>Couleur N de la bibliothèque (ou <code>/color/rouge</code>)</td></tr>
+          <tr><td><code>/phonelight/color</code> r g b</td><td>Couleur libre (0–255)</td></tr>
+          <tr><td><code>/phonelight/dim</code> x</td><td>Intensité (0–1 ou 0–100)</td></tr>
+          <tr><td><code>/phonelight/blackout</code> · <code>/full</code></td><td>Noir · plein feu</td></tr>
+          <tr><td><code>/phonelight/release</code> · <code>/release/N</code></td><td>Release de toutes les cases · de la case N</td></tr>
+          <tr><td><code>/phonelight/master</code> 0-100</td><td>Master général (fader Companion : 0 à 100 %)</td></tr>
+          <tr><td><code>/phonelight/clear</code></td><td>Les réglages manuels ne priment plus (comme vider le programmeur)</td></tr>
+          <tr><td><code>/phonelight/flash</code> 1 / 0</td><td>Flash à l'appui / au relâchement</td></tr>
+          <tr><td><code>/phonelight/strobe</code></td><td>Strobe de toute la foule</td></tr>
+          <tr><td><code>/phonelight/strobe/random</code></td><td>Strobe aléatoire</td></tr>
+          <tr><td><code>/phonelight/strobe/off</code></td><td>Arrête l'effet</td></tr>
+          <tr><td><code>/phonelight/effect/nom</code></td><td>none, strobe, strobe_random, pulse, wave, sparkle, rainbow, colorcycle, random</td></tr>
+          <tr><td><code>/phonelight/speed</code> x</td><td>Vitesse (1 = normal)</td></tr>
+          <tr><td><code>/phonelight/media/N</code> · <code>/media/off</code></td><td>Média N (ordre alphabétique) · aucun</td></tr>
+          <tr><td><code>/phonelight/message</code> "texte" · <code>/message/clear</code></td><td>Message à l'écran</td></tr>
+          <tr><td><code>/phonelight/torch</code> 1 / 0</td><td>Torche Android</td></tr>
+          <tr><td><code>/phonelight/draw</code> N · <code>/draw/clear</code></td><td>Tirage de N gagnants · effacer</td></tr>
+        </table>
+        <div class="hint" style="margin-top:10px">Un argument <code>0</code> (bouton relâché) est ignoré pour les déclencheurs. Le préfixe <code>/phonelight</code> est facultatif.</div>
+        <div class="hint" style="margin-top:10px">Même chose en HTTP (module Generic HTTP de Companion) :<br><code id="httpEx"></code></div>
+      </section>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="/engine.js"></script>
+<script src="/qr.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const hex = (c) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const rgb = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+  const EFFECTS = PLEngine.EFFECTS;
+  const fxLabel = (id) => (EFFECTS.find(e => e.id === id) || {}).label || id;
+  let ws, S = null, ST = null, password = '', offset = 0;
+  let mode = 'play', selected = null;
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2500); };
+
+  // ---------- Connexion ----------
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/admin`);
+    ws.onopen = () => {
+      $('loginState').textContent = '● Serveur connecté';
+      if (password) ws.send(JSON.stringify({ t: 'auth', password }));
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'auth') {
+        if (m.ok) { $('login').style.display = 'none'; $('conn').textContent = 'Connecté'; $('conn').classList.remove('off'); try { sessionStorage.setItem('pl_pw', password); } catch {} }
+        else { $('loginErr').textContent = 'Mot de passe incorrect'; $('login').style.display = 'flex'; password = ''; }
+      } else if (m.t === 'status') render(m);
+    };
+    ws.onclose = () => {
+      $('conn').textContent = 'Déconnecté'; $('conn').classList.add('off');
+      $('loginState').textContent = 'Serveur injoignable, nouvel essai…';
+      setTimeout(connect, 1500);
+    };
+  }
+  $('loginForm').onsubmit = (e) => {
+    e.preventDefault();
+    password = $('pw').value;
+    $('loginErr').textContent = '';
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: 'auth', password })); $('loginState').textContent = 'Vérification…'; }
+    else $('loginState').textContent = 'Serveur pas encore joignable : le mot de passe sera envoyé dès la connexion.';
+  };
+  try { password = sessionStorage.getItem('pl_pw') || ''; } catch {}
+  const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+  let pending = null, timer = null;
+  function set(s, restart) {
+    if (S) Object.assign(S, s);
+    pending = Object.assign(pending || {}, s);
+    if (restart) { send({ t: 'set', s: pending, restart: true, editCell: editTarget() }); pending = null; }
+    else if (!timer) timer = setTimeout(() => { timer = null; if (pending) send({ t: 'set', s: pending, editCell: editTarget() }); pending = null; }, 33);
+    drawControls();
+  }
+
+  // ---------- Onglets ----------
+  const setHdr = () => document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
+  window.addEventListener('resize', setHdr); setHdr();
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'qr') drawQR();
+  });
+
+  // ---------- Couleurs (live) ----------
+  const colorSend = (i) => send({ t: 'color', index: i, editCell: editTarget() });
+  // Case qui reçoit les réglages en direct (mode édition + « mise à jour auto » cochée), sinon null
+  function editTarget() {
+    return mode === 'edit' && selected !== null && $('edAuto').checked && ST && ST.show.grid.cells[selected] ? selected : null;
+  }
+  $('picker').oninput = (e) => set({ color: rgb(e.target.value), dim: S && S.dim ? S.dim : 1 });
+  $('colorFade').oninput = (e) => { $('colorFadeV').textContent = (e.target.value / 10) + ' s'; saveSettings({ colorFade: e.target.value / 10 }); };
+  let settingsTimer, settingsPending = {};
+  function saveSettings(s) { Object.assign(settingsPending, s); clearTimeout(settingsTimer); settingsTimer = setTimeout(() => { send({ t: 'settings', settings: settingsPending }); settingsPending = {}; }, 200); }
+
+  // ---------- Intensité ----------
+  $('dim').oninput = (e) => set({ dim: e.target.value / 100 });
+  $('speed').oninput = (e) => set({ speed: e.target.value / 100 });
+  $('bo').onclick = () => set({ dim: 0 });
+  $('full').onclick = () => set({ dim: 1 });
+  $('torch').onclick = () => set({ torch: !S.torch });
+  $('relAll').onclick = () => send({ t: 'releaseAll' });
+  // Master : multiplie l'intensité de tous les téléphones (aussi en OSC : /phonelight/master 0-100)
+  let masterTimer = null;
+  $('master').oninput = (e) => {
+    $('masterV').textContent = e.target.value + ' %';
+    if (!masterTimer) masterTimer = setTimeout(() => { masterTimer = null; send({ t: 'master', value: $('master').value / 100 }); }, 33);
+  };
+  $('clrBase').onclick = () => send({ t: 'clearBase' });
+  $('media').onchange = (e) => set({ media: e.target.value || null });
+  $('message').onkeydown = (e) => { if (e.key === 'Enter') { set({ message: e.target.value }); e.target.blur(); } };
+  $('srcAdmin').onclick = () => send({ t: 'source', source: 'admin' });
+  $('srcArt').onclick = () => send({ t: 'source', source: 'artnet' });
+  let flashing = false;
+  const flashOn = () => { if (!flashing) { flashing = true; send({ t: 'flash', on: true }); } };
+  const flashOff = () => { if (flashing) { flashing = false; send({ t: 'flash', on: false }); } };
+  $('flash').onpointerdown = flashOn; $('flash').onpointerup = flashOff; $('flash').onpointerleave = flashOff;
+
+  EFFECTS.forEach(fx => {
+    // Libellés courts pour tenir sur une ligne ; le nom complet et la touche sont dans l'info-bulle
+    const SHORT = { strobe: 'Strobe', strobe_random: 'Strobe aléa.', colorcycle: 'Cycle', random: 'Aléatoire', wave_x: 'Vague ↔', wave_y: 'Vague ↕', zonecolor: 'Par zone', sparkle: 'Scintille' };
+    const b = document.createElement('button'); b.dataset.fx = fx.id;
+    b.textContent = SHORT[fx.id] || fx.label; b.title = `${fx.label} (touche ${fx.key})`;
+    b.onclick = () => set({ effect: fx.id, ...(fx.id.startsWith('strobe') && S && !S.dim ? { dim: 1 } : {}) }, true);
+    $('effects').append(b);
+  });
+
+  // Pad
+  const pad = $('pad'), dot = $('dot');
+  function padMove(e) {
+    const r = pad.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    dot.style.display = 'block'; dot.style.left = x * 100 + '%'; dot.style.top = y * 100 + '%';
+    set({ color: PLEngine.hsv(x, 1, 1).map(Math.round), dim: 1 - y });
+  }
+  pad.onpointerdown = (e) => { if (e.button === 2) return; pad.setPointerCapture(e.pointerId); padMove(e); pad.onpointermove = padMove; };
+  pad.onpointerup = () => { pad.onpointermove = null; };
+  pad.oncontextmenu = (e) => { e.preventDefault(); set({ dim: 0 }); };
+
+  // ---------- Grille de presets ----------
+  $('recBtn').onclick = () => setMode(mode === 'rec' ? 'play' : 'rec');
+  $('editBtn').onclick = () => setMode(mode === 'edit' ? 'play' : 'edit');
+  function setMode(m) {
+    mode = m;
+    $('recBtn').classList.toggle('rec', m === 'rec');
+    $('editBtn').classList.toggle('on', m === 'edit');
+    // Libellés explicites : on voit tout de suite dans quel mode on est et comment en sortir
+    $('recBtn').textContent = m === 'rec' ? '✕ Annuler l\'enregistrement' : '● Enregistrer';
+    $('editBtn').textContent = m === 'edit' ? '✓ Terminer l\'édition' : '✎ Mode édition';
+    $('modeBanner').textContent = m === 'rec' ? '● ENREGISTREMENT : CLIQUEZ UNE CASE' : m === 'edit' ? '✎ ÉDITION : CLIC = SÉLECTIONNER' : '';
+    $('gridSec').classList.toggle('editmode', m === 'edit');
+    $('recFilter').style.display = m === 'rec' ? 'flex' : 'none';
+    $('gridSec').classList.toggle('recmode', m === 'rec');
+    $('gridHint').innerHTML = m === 'rec' ? 'Mode enregistrement : cliquez la case où stocker l\'état actuel.'
+      : m === 'edit' ? 'Mode édition : cliquez une case pour la modifier, glissez pour déplacer.'
+      : 'Clic = envoyer le preset. OSC : <code>/phonelight/preset/N</code>';
+    if (m !== 'edit') { selected = null; showEditor(false); }
+    renderGrid(true);
+  }
+  const includes = () => [...document.querySelectorAll('#recFilter input:checked')].map(i => i.value);
+  function autoName() {
+    if (!S || !ST) return '';
+    const parts = [];
+    const c = ST.show.colors.find(c => c.color.every((v, i) => v === S.color[i]));
+    if (includes().includes('color')) parts.push(c ? c.name : hex(S.color));
+    if (includes().includes('effect') && S.effect !== 'none') parts.push(fxLabel(S.effect));
+    if (includes().includes('media') && S.media) parts.push(S.media.replace(/\.[^.]+$/, ''));
+    if (includes().includes('dim') && S.dim === 0) parts.push('Noir');
+    return parts.join(' · ').slice(0, 40);
+  }
+  function cellColor(cell) {
+    if (cell.btn) return cell.btn;
+    const p = cell.preset || {};
+    if (p.effect === 'rainbow' || p.effect === 'colorcycle' || p.effect === 'random') return 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#93f)';
+    if (p.color) { const d = p.dim === undefined ? 1 : Math.max(0.25, p.dim); return hex(p.color.map(v => v * d)); }
+    return '#2a2f3a';
+  }
+  let gridKey = '';
+  function renderGrid(force) {
+    if (!ST) return;
+    const g = ST.show.grid;
+    const key = JSON.stringify([g, ST.activeCell, ST.latched, selected, mode]);
+    if (!force && key === gridKey) return;
+    gridKey = key;
+    const wrap = $('gridWrap');
+    wrap.style.gridTemplateColumns = `repeat(${g.cols}, 1fr)`;
+    wrap.innerHTML = '';
+    for (let i = 0; i < g.cols * g.rows; i++) {
+      const cell = g.cells[i];
+      const el = document.createElement('div');
+      const isLatched = (ST.latched || []).includes(String(i));
+      el.className = 'cell' + (cell ? '' : ' empty') + (isLatched ? ' latched' : ST.activeCell === String(i) ? ' active' : '') + (selected === i ? ' sel' : '');
+      el.dataset.i = i;
+      if (cell) {
+        const p = cell.preset || {}, tags = [];
+        if (p.effect && p.effect !== 'none') tags.push(fxLabel(p.effect));
+        if (p.media && !cell.keepMedia) tags.push('🎞 ' + p.media.replace(/\.[^.]+$/, '').slice(0, 14));
+        if (p.message) tags.push('💬');
+        if (p.torch) tags.push('🔦');
+        const fo = cell.fadeOut ?? cell.fade;
+        if (cell.fade || fo) tags.push(cell.fade === fo ? (cell.fade + 's') : `${cell.fade || 0}↗ ${fo || 0}↘`);
+        const bg = cellColor(cell);
+        const modeIcon = cell.mode === 'flash' ? '⚡' : cell.mode === 'toggle' ? '⇄' : '';
+        el.innerHTML = `<div class="bar" style="background:${bg}"></div><div class="mode">${modeIcon}</div><div class="n">${i + 1}</div><div class="nm">${esc(cell.name || 'Preset ' + (i + 1))}</div><div class="tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>`;
+        el.style.background = `linear-gradient(180deg, ${bg.startsWith('linear') ? '#3a3350' : bg + '55'}, #1e222b 85%)`;
+      } else el.innerHTML = `<div class="n">${i + 1}</div>`;
+      if (mode === 'play') {
+        // Appui / relâchement (nécessaire pour les boutons Flash)
+        el.onpointerdown = (e) => { if (!cell || e.button > 0) return; e.preventDefault(); held = i; el.classList.add('pressed'); send({ t: 'press', index: i }); };
+      } else el.onclick = () => cellClick(i);
+      if (mode === 'edit') {
+        el.draggable = !!cell;
+        el.ondragstart = (e) => e.dataTransfer.setData('text/plain', i);
+        el.ondragover = (e) => { e.preventDefault(); el.classList.add('over'); };
+        el.ondragleave = () => el.classList.remove('over');
+        el.ondrop = (e) => { e.preventDefault(); const from = +e.dataTransfer.getData('text/plain'); if (from !== i) { send({ t: 'moveCell', from, to: i }); if (selected === from) selected = i; } };
+      }
+      wrap.append(el);
+    }
+    if (mode === 'edit' && selected !== null) fillEditor();
+  }
+  let held = null;
+  const releaseHeld = () => { if (held !== null) { send({ t: 'release', index: held }); held = null; document.querySelectorAll('.cell.pressed').forEach(c => c.classList.remove('pressed')); } };
+  document.addEventListener('pointerup', releaseHeld);
+  document.addEventListener('pointercancel', releaseHeld);
+  window.addEventListener('blur', releaseHeld);
+  function cellClick(i) {
+    const cell = ST.show.grid.cells[i];
+    if (mode === 'rec') {
+      const inc = includes();
+      if (!inc.length) return toast('Cochez au moins un attribut à enregistrer');
+      send({ t: 'storeCell', index: i, include: inc, name: cell && cell.name ? cell.name : autoName() || 'Preset ' + (i + 1), fade: cell ? cell.fade : 0 });
+      toast(`Enregistré dans la case ${i + 1} — « ✎ Mode édition » pour le renommer`);
+      setMode('play');
+    } else if (mode === 'edit') {
+      selected = i; lastCellJson = null; showEditor(true); renderGrid(true);
+      if (cell && $('edLive').checked) send({ t: 'preview', index: i });   // on voit tout de suite la case
+    } else if (cell) send({ t: 'go', index: i });
+  }
+  function fillEditor() {
+    const cell = ST.show.grid.cells[selected];
+    showEditor(true);
+    $('ceNum').textContent = selected + 1;
+    const has = !!cell;
+    ['ceName', 'ceBtn', 'ceBtnAuto', 'ceFade', 'ceFadeN', 'ceFadeOut', 'ceFadeOutN', 'ceDim', 'ceMedia', 'ceGo', 'ceClear'].forEach(id => $(id).disabled = !has);
+    // Liste des médias : aucun / garder / fichiers de la médiathèque
+    const mOpts = `<option value="">✕ Aucun (efface le média)</option><option value="__keep__">↔ Garder le média en cours</option>` +
+      ST.media.map(f => `<option value="${esc(f.name)}">${f.video ? '🎞' : '🖼'} ${esc(f.name)}</option>`).join('');
+    if ($('ceMedia').dataset.h !== mOpts) { $('ceMedia').innerHTML = mOpts; $('ceMedia').dataset.h = mOpts; }
+    if (document.activeElement !== $('ceMedia')) $('ceMedia').value = !has ? '' : cell.keepMedia ? '__keep__' : (cell.preset && cell.preset.media) || '';
+    document.querySelectorAll('#ceMode button').forEach(b => { b.disabled = !has; b.classList.toggle('on', has && (cell.mode || 'go') === b.dataset.m); });
+    const md = has ? cell.mode || 'go' : 'go';
+    $('ceModeHint').textContent = md === 'flash' ? 'Actif tant que le bouton est maintenu, puis release : chaque paramètre revient à la source active la plus récente. En OSC : 1 à l\'appui, 0 au relâchement.'
+      : md === 'toggle' ? '1er appui : active. 2e appui : release, chaque paramètre revient à la source active la plus récente (LTP).'
+      : 'Active le preset et relâche la case « Go » précédente. Les cases Toggle et Flash restent actives.';
+    const fade = has ? cell.fade || 0 : 0;
+    const fadeO = has ? (cell.fadeOut ?? cell.fade ?? 0) : 0;
+    if (document.activeElement !== $('ceFade')) setRange($('ceFade'), fadeToRange(fade));
+    if (document.activeElement !== $('ceFadeN')) $('ceFadeN').value = fade;
+    if (document.activeElement !== $('ceFadeOut')) setRange($('ceFadeOut'), fadeToRange(fadeO));
+    if (document.activeElement !== $('ceFadeOutN')) $('ceFadeOutN').value = fadeO;
+    const pd = has && cell.preset && 'dim' in cell.preset ? cell.preset.dim : null;
+    if (document.activeElement !== $('ceDim')) setRange($('ceDim'), pd === null ? 100 : Math.round(pd * 100));
+    $('ceDimV').textContent = pd === null ? 'non enregistrée' : Math.round(pd * 100) + ' %';
+    if (document.activeElement !== $('ceName')) $('ceName').value = cell ? cell.name || '' : '';
+    $('ceBtn').value = cell && cell.btn ? cell.btn : '#444444';
+    if (!cell) { $('ceContent').textContent = 'Case vide : réglez un état puis « Remplacer par l\'état actuel ».'; return; }
+    const p = cell.preset || {}, d = [];
+    if (p.color) d.push(`couleur <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${hex(p.color)}"></span> ${hex(p.color)}`);
+    if ('dim' in p) d.push(`intensité ${Math.round(p.dim * 100)} %`);
+    if (p.effect) d.push(`effet ${fxLabel(p.effect)}${p.speed && p.speed !== 1 ? ' ×' + p.speed : ''}`);
+    d.push('média ' + (cell.keepMedia ? 'inchangé' : p.media ? esc(p.media) : 'aucun'));
+    if ('message' in p) d.push('message ' + (p.message ? '« ' + esc(p.message) + ' »' : 'vide'));
+    if ('torch' in p) d.push('torche ' + (p.torch ? 'on' : 'off'));
+    $('ceContent').innerHTML = 'Contient : ' + d.join(' · ') + `<br>OSC : <code>/phonelight/preset/${selected + 1}</code>`;
+  }
+  $('ceName').oninput = (e) => send({ t: 'updateCell', index: selected, name: e.target.value });
+  $('ceBtn').oninput = (e) => send({ t: 'updateCell', index: selected, btn: e.target.value });
+  $('ceBtnAuto').onclick = () => send({ t: 'updateCell', index: selected, btn: null });
+  function setRange(el, v) { el.value = v; el.style.setProperty('--p', (v - el.min) / (el.max - el.min) * 100 + '%'); }
+  document.querySelectorAll('.big-range').forEach(el => el.addEventListener('input', () => setRange(el, +el.value)));
+  let cellTimer = null, cellPending = {};
+  function updateCell(o) {
+    Object.assign(cellPending, o);
+    if (!cellTimer) cellTimer = setTimeout(() => { cellTimer = null; send({ t: 'updateCell', index: selected, ...cellPending }); cellPending = {}; }, 60);
+  }
+  // Curseurs de fondu : échelle plus fine sur les temps courts (0 à 30 s), saisie libre jusqu'à 60 s
+  const rangeToFade = (v) => Math.round(Math.pow(v / 1000, 2) * 300) / 10;
+  const fadeToRange = (sec) => Math.round(Math.sqrt(Math.min(30, sec) / 30) * 1000);
+  function bindFade(rangeId, numId, key) {
+    $(rangeId).oninput = (e) => { const sec = rangeToFade(+e.target.value); $(numId).value = sec; updateCell({ [key]: sec }); };
+    $(numId).oninput = (e) => { const sec = Math.max(0, Math.min(60, +e.target.value || 0)); setRange($(rangeId), fadeToRange(sec)); updateCell({ [key]: sec }); };
+  }
+  bindFade('ceFade', 'ceFadeN', 'fade');
+  bindFade('ceFadeOut', 'ceFadeOutN', 'fadeOut');
+  $('ceMedia').onchange = (e) => send({ t: 'updateCell', index: selected, media: e.target.value || null });
+  $('ceDim').oninput = (e) => { $('ceDimV').textContent = e.target.value + ' %'; updateCell({ dim: e.target.value / 100 }); };
+  document.querySelectorAll('#ceMode button').forEach(b => b.onclick = () => send({ t: 'updateCell', index: selected, mode: b.dataset.m }));
+  $('ceGo').onclick = () => send({ t: 'go', index: selected });
+  $('ceStore').onclick = () => {
+    const cell = ST.show.grid.cells[selected];
+    const inc = cell && cell.include ? cell.include : includes();
+    send({ t: 'storeCell', index: selected, include: inc, name: cell && cell.name ? cell.name : autoName() || 'Preset ' + (selected + 1), fade: cell ? cell.fade : 0 });
+    toast('Case mise à jour');
+  };
+  $('ceClear').onclick = () => { if (confirm(`Effacer la case ${selected + 1} ?`)) send({ t: 'clearCell', index: selected }); };
+  $('ceClose').onclick = () => { selected = null; showEditor(false); renderGrid(true); };
+  function showEditor(on) { $('cellEditor').style.display = on ? 'block' : 'none'; $('cellEmpty').style.display = on ? 'none' : 'block'; }
+
+  // ---------- Bibliothèque de couleurs ----------
+  let colorsKey = '';
+  function renderSwatches() {
+    const key = JSON.stringify(ST.show.colors);
+    if (key === colorsKey) return markSwatch();
+    colorsKey = key;
+    $('swatches').innerHTML = '';
+    ST.show.colors.forEach((c, i) => {
+      const b = document.createElement('button'); b.className = 'sw'; b.style.background = hex(c.color); b.title = c.name;
+      b.innerHTML = (i < 9 ? `<i>${i + 1}</i>` : '') + `<span>${esc(c.name)}</span>`;
+      b.onclick = () => colorSend(i);
+      $('swatches').append(b);
+    });
+    renderColorList();
+    markSwatch();
+  }
+  function markSwatch() {
+    let name = null;
+    [...$('swatches').children].forEach((b, i) => {
+      const c = ST.show.colors[i], cur = !!c && c.color.every((v, k) => v === Math.round(S.color[k]));
+      b.classList.toggle('cur', cur); if (cur) name = c.name;
+    });
+    $('swCur').style.background = hex(S.color);
+    $('swName').textContent = name || hex(S.color.map(Math.round));
+  }
+  let colorsDraft = null, colorsTimer;
+  function pushColors() { clearTimeout(colorsTimer); colorsTimer = setTimeout(() => send({ t: 'colors', colors: colorsDraft }), 250); }
+  function renderColorList() {
+    if ($('clist').contains(document.activeElement)) return;
+    colorsDraft = JSON.parse(JSON.stringify(ST.show.colors));
+    $('clist').innerHTML = '';
+    colorsDraft.forEach((c, i) => {
+      const row = document.createElement('div'); row.className = 'citem';
+      row.innerHTML = `<span class="idx">${i + 1}</span><input type="color" value="${hex(c.color)}"><input type="text" value="${esc(c.name)}" maxlength="40">
+        <button class="sm" title="Monter">↑</button><button class="sm" title="Descendre">↓</button><button class="sm" title="Envoyer">▶</button><button class="sm danger" title="Supprimer">✕</button>`;
+      const [col, name] = row.querySelectorAll('input');
+      const [up, down, go, del] = row.querySelectorAll('button');
+      col.oninput = () => { c.color = rgb(col.value); pushColors(); };
+      name.oninput = () => { c.name = name.value; pushColors(); };
+      up.onclick = () => { if (i > 0) { [colorsDraft[i - 1], colorsDraft[i]] = [colorsDraft[i], colorsDraft[i - 1]]; send({ t: 'colors', colors: colorsDraft }); } };
+      down.onclick = () => { if (i < colorsDraft.length - 1) { [colorsDraft[i + 1], colorsDraft[i]] = [colorsDraft[i], colorsDraft[i + 1]]; send({ t: 'colors', colors: colorsDraft }); } };
+      go.onclick = () => colorSend(i);
+      del.onclick = () => { colorsDraft.splice(i, 1); send({ t: 'colors', colors: colorsDraft }); };
+      $('clist').append(row);
+    });
+  }
+  $('cAdd').onclick = () => { colorsDraft.push({ name: 'Nouvelle couleur', color: [255, 255, 255] }); send({ t: 'colors', colors: colorsDraft }); };
+  $('cAddCur').onclick = () => { colorsDraft.push({ name: 'Couleur ' + (colorsDraft.length + 1), color: S.color.map(Math.round) }); send({ t: 'colors', colors: colorsDraft }); toast('Couleur ajoutée à la bibliothèque'); };
+  $('clist').addEventListener('focusout', () => setTimeout(() => { if (!$('clist').contains(document.activeElement)) { colorsKey = ''; } }, 400));
+
+  // ---------- Médiathèque ----------
+  const fmtSize = (b) => b > 1e6 ? (b / 1e6).toFixed(1) + ' Mo' : Math.round(b / 1e3) + ' Ko';
+  let mediaKey = '';
+  function renderMedia() {
+    const list = ST.media;
+    const key = JSON.stringify([list, S.media, ST.show.qr.logo]);
+    fillSelect($('media'), list.map(m => m.name), S.media);
+    if (key === mediaKey) return;
+    const names = list.map(m => m.name);
+    fillSelect($('dMedia'), names, $('dMedia').value);
+    fillSelect($('qLogo'), list.filter(m => !m.video).map(m => m.name), ST.show.qr.logo, '— sans logo —');
+    mediaKey = key;
+    $('mTotal').textContent = `${list.length} fichier(s) · ${fmtSize(list.reduce((a, m) => a + m.size, 0))}`;
+    $('mlist').innerHTML = '';
+    list.forEach((m, i) => {
+      const url = '/media/' + encodeURIComponent(m.name);
+      const card = document.createElement('div'); card.className = 'mcard' + (S.media === m.name ? ' live' : '');
+      card.innerHTML = (m.video ? `<video class="th" src="${url}#t=0.5" muted preload="metadata"></video>` : `<div class="th" style="background-image:url('${url}')"></div>`) +
+        `<div class="info"><b>${esc(m.name)}</b>${fmtSize(m.size)} · OSC <code>/media/${i + 1}</code></div>
+         <div class="acts"><button class="sm">${S.media === m.name ? '■ Retirer' : '▶ Afficher'}</button>${m.video ? '' : '<button class="sm">Logo QR</button>'}<button class="sm danger">Supprimer</button></div>`;
+      const btns = card.querySelectorAll('button');
+      btns[0].onclick = () => set({ media: S.media === m.name ? null : m.name });
+      if (!m.video) btns[1].onclick = () => { qrSave({ logo: m.name }); toast('Logo du QR code défini'); };
+      btns[btns.length - 1].onclick = async () => {
+        if (!confirm(`Supprimer ${m.name} ?`)) return;
+        const r = await fetch('/api/media/' + encodeURIComponent(m.name), { method: 'DELETE', headers: { 'x-admin-password': password } });
+        if (!r.ok) toast('Suppression impossible');
+      };
+      $('mlist').append(card);
+    });
+  }
+  function upload(file) {
+    return new Promise((resolve) => {
+      const row = document.createElement('div'); row.className = 'hint'; row.style.marginTop = '8px';
+      row.innerHTML = `${esc(file.name)} <div class="bar2"><div></div></div>`;
+      $('uploads').append(row);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/media?name=' + encodeURIComponent(file.name));
+      xhr.setRequestHeader('x-admin-password', password);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) row.querySelector('.bar2 div').style.width = (e.loaded / e.total * 100) + '%'; };
+      xhr.onload = () => {
+        let res = {}; try { res = JSON.parse(xhr.responseText); } catch {}
+        if (xhr.status === 200) row.remove(); else row.innerHTML = `❌ ${esc(file.name)} : ${esc(res.error || xhr.status)}`;
+        resolve(res);
+      };
+      xhr.onerror = () => { row.innerHTML = `❌ ${esc(file.name)} : erreur réseau`; resolve({}); };
+      xhr.send(file);
+    });
+  }
+  const uploadAll = async (files) => { for (const f of files) await upload(f); };
+  $('drop').onclick = () => $('fileIn').click();
+  $('fileIn').onchange = (e) => { uploadAll([...e.target.files]); e.target.value = ''; };
+  $('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
+  $('drop').ondragleave = () => $('drop').classList.remove('over');
+  $('drop').ondrop = (e) => { e.preventDefault(); $('drop').classList.remove('over'); uploadAll([...e.dataTransfer.files]); };
+  $('preloadChk').onchange = (e) => send({ t: 'settings', settings: { preload: e.target.checked } });
+
+  // ---------- QR code ----------
+  let qrTimer, qrPending = {}, logoImg = null, logoName = null;
+  function qrSave(q) { Object.assign(ST.show.qr, q); Object.assign(qrPending, q); clearTimeout(qrTimer); qrTimer = setTimeout(() => { send({ t: 'qr', qr: qrPending }); qrPending = {}; }, 250); drawQR(); }
+  // Adresse automatique : celle que le serveur a détectée comme route par défaut (Wi-Fi/Ethernet utilisé),
+  // sinon la première vraie carte réseau. Elle suit les changements de réseau sans rien faire.
+  const autoUrl = () => {
+    if (!ST || !ST.nets || !ST.nets.length) return location.origin + '/';
+    const n = ST.nets.find(x => x.primary) || ST.nets.find(x => !x.virtual) || ST.nets[0];
+    return `http://${n.address}:${ST.port}/`;
+  };
+  const qrUrl = () => (ST && ST.show.qr.url) || autoUrl();
+  const isLocalhost = (u) => /\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(u);
+  function urlProblem(u) {
+    if (isLocalhost(u)) return '⚠️ Cette adresse (localhost) ne fonctionne que sur cet ordinateur : un téléphone ne peut pas l\'ouvrir. Choisissez l\'adresse réseau dans Réglages → Réseau.';
+    const m = /^http:\/\/(\d+\.\d+\.\d+\.\d+)(?::(\d+))?/.exec(u);
+    if (m && ST && ST.nets && !ST.nets.some(n => n.address === m[1])) return `⚠️ L'adresse ${m[1]} n'appartient plus à cet ordinateur (réseau changé ?). Choisissez la nouvelle adresse dans Réglages → Réseau.`;
+    if (m && ST && m[2] && +m[2] !== ST.port) return `⚠️ Le port ${m[2]} ne correspond pas au serveur (port ${ST.port}).`;
+    return '';
+  }
+  function renderNetwork() {
+    const cur = ST.show.qr.url || '';
+    const list = ST.nets || [];
+    const effective = qrUrl();
+    // 1re option : automatique (url vide = suit l'adresse détectée)
+    let html = `<label class="netopt${!cur ? ' on' : ''}"><input type="radio" name="net" value=""${!cur ? ' checked' : ''}><span><b>Automatique</b> (recommandé)</span><code>${esc(autoUrl())}</code><small>suit les changements de réseau</small></label>`;
+    html += list.map((n) => {
+      const u = `http://${n.address}:${ST.port}/`;
+      const on = cur === u;
+      const tag = n.primary ? ' · <b style="color:var(--acc)">détectée</b>' : n.virtual ? ' · à éviter' : '';
+      return `<label class="netopt${on ? ' on' : ''}"${n.virtual ? ' style="opacity:.6"' : ''}><input type="radio" name="net" value="${esc(u)}"${on ? ' checked' : ''}><code>${esc(u)}</code><small>${esc(n.label)} (${esc(n.name)})${tag}</small></label>`;
+    }).join('');
+    if (!list.length) html += '<div class="warn">Aucune connexion réseau détectée sur cet ordinateur. Connectez-le au Wi-Fi ou à l\'Ethernet puis cliquez « Re-détecter ».</div>';
+    $('netDetected').textContent = ST.primaryIP ? `Adresse détectée : ${ST.primaryIP}` : 'Pas de route réseau détectée (adresse choisie parmi les cartes réseau).';
+    if ($('netList').dataset.h !== html) { $('netList').innerHTML = html; $('netList').dataset.h = html; }
+    const custom = !!cur && !list.some(n => `http://${n.address}:${ST.port}/` === cur);
+    $('netCustomOpt').classList.toggle('on', custom);
+    $('netCustomOpt').querySelector('input').checked = custom;
+    if (document.activeElement !== $('netCustom') && custom) $('netCustom').value = cur;
+    const pb = urlProblem(effective);
+    $('netWarn').innerHTML = pb ? `<div class="warn">${esc(pb)}</div>` : `<div class="hint" style="margin-top:8px">✅ QR code et téléphones : <code>${esc(effective)}</code></div>`;
+    $('qWarn').innerHTML = pb ? `<div class="warn">${esc(pb)}</div>` : '';
+    $('portsInfo').innerHTML = `Ports : HTTP <code>${ST.port}</code>${ST.osc ? ` · OSC <code>${ST.osc}</code>` : ''}. Pour les changer, relancez avec <code>PORT=8081 OSC_PORT=9001 node server.js</code>.`;
+  }
+  $('netDetect').onclick = () => { send({ t: 'detectNetwork' }); toast('Détection du réseau…'); };
+  $('netList').addEventListener('change', (e) => { if (e.target.name === 'net') qrSave({ url: e.target.value }); });
+  $('netCustomOpt').querySelector('input').onchange = () => { $('netCustom').focus(); if ($('netCustom').value.trim()) qrSave({ url: $('netCustom').value.trim() }); };
+  $('netCustom').oninput = (e) => { const v = e.target.value.trim(); if (v) qrSave({ url: v }); };
+  function loadLogo(name) {
+    return new Promise((res) => {
+      if (!name) { logoImg = null; logoName = null; return res(); }
+      if (name === logoName && logoImg) return res();
+      const img = new Image(); img.onload = () => { logoImg = img; logoName = name; res(); }; img.onerror = () => { logoImg = null; res(); };
+      img.src = '/media/' + encodeURIComponent(name);
+    });
+  }
+  async function drawQR(target) {
+    if (!ST) return;
+    const q = ST.show.qr;
+    await loadLogo(q.logo);
+    try {
+      const info = PLQR.draw(target || $('qrCanvas'), qrUrl(), { fg: q.fg, bg: q.bg, logo: logoImg, logoSize: q.size, px: target ? 1400 : 1024 });
+      if (!target) $('qInfo').textContent = `Version ${info.version} (${info.size}×${info.size} modules) · ${qrUrl()}`;
+    } catch (e) { $('qInfo').textContent = e.message; }
+  }
+  function fillQRForm() {
+    const q = ST.show.qr;
+    if (document.activeElement !== $('qUrl')) { $('qUrl').value = q.url || ''; $('qUrl').placeholder = autoUrl() + '  (auto)'; }
+    $('qSize').value = Math.round(q.size * 100); $('qSizeV').textContent = Math.round(q.size * 100) + '%';
+    $('qFg').value = q.fg; $('qBg').value = q.bg;
+    if (document.activeElement !== $('qTitle')) $('qTitle').value = q.title || '';
+  }
+  $('qUrl').oninput = (e) => qrSave({ url: e.target.value.trim() });
+  $('qUseHere').onclick = () => {
+    const u = isLocalhost(location.origin) ? autoUrl() : location.origin + '/';
+    if (isLocalhost(location.origin)) toast('Cette page est en localhost : adresse réseau utilisée à la place');
+    $('qUrl').value = u; qrSave({ url: u });
+  };
+  $('qLogo').onchange = (e) => qrSave({ logo: e.target.value || null });
+  $('qSize').oninput = (e) => { $('qSizeV').textContent = e.target.value + '%'; qrSave({ size: e.target.value / 100 }); };
+  $('qFg').oninput = (e) => qrSave({ fg: e.target.value });
+  $('qBg').oninput = (e) => qrSave({ bg: e.target.value });
+  $('qTitle').oninput = (e) => qrSave({ title: e.target.value });
+  $('qUpload').onclick = () => $('qFile').click();
+  $('qFile').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const r = await upload(f); if (r.name) qrSave({ logo: r.name });
+  };
+  $('qDl').onclick = async () => {
+    const c = document.createElement('canvas'); await drawQR(c);
+    const a = document.createElement('a'); a.download = 'qr-phonelight.png'; a.href = c.toDataURL('image/png'); a.click();
+  };
+  $('qProj').onclick = async () => {
+    await drawQR($('qrFullCanvas'));
+    $('qrFull').style.background = ST.show.qr.bg; $('qrFullTitle').style.color = ST.show.qr.fg;
+    $('qrFullTitle').textContent = ST.show.qr.title || '';
+    $('qrFull').style.display = 'flex';
+    $('qrFull').requestFullscreen?.().catch(() => {});
+  };
+  $('qrFull').onclick = () => { $('qrFull').style.display = 'none'; if (document.fullscreenElement) document.exitFullscreen(); };
+
+  // ---------- Tirage ----------
+  function draw() {
+    send({ t: 'draw', count: +$('dCount').value || 1, text: $('dText').value || 'GAGNÉ !', media: $('dMedia').value || null,
+      color: rgb($('dColor').value), loserText: $('dLoser').value.trim() || null, excludePast: $('dExcl').checked });
+  }
+  $('drawBtn').onclick = draw;
+  $('clearW').onclick = () => send({ t: 'clearWinners' });
+  $('resetPast').onclick = () => { if (confirm('Réinitialiser l\'historique des gagnants ?')) send({ t: 'resetPast' }); };
+
+  // ---------- Réglages ----------
+  $('gApply').onclick = () => send({ t: 'grid', cols: +$('gCols').value, rows: +$('gRows').value });
+
+  // ---------- Options d'édition (mémorisées dans ce navigateur) ----------
+  ['edLive', 'edAuto'].forEach(id => {
+    try { const v = localStorage.getItem('pl_' + id); if (v !== null) $(id).checked = v === '1'; } catch {}
+    $(id).onchange = () => { try { localStorage.setItem('pl_' + id, $(id).checked ? '1' : '0'); } catch {} };
+  });
+  // Petit « ✓ Enregistré » quand la case sélectionnée change côté serveur
+  let lastCellJson = null;
+  function flashSaved() {
+    if (selected === null || !ST) return;
+    const j = JSON.stringify(ST.show.grid.cells[selected] || null);
+    if (lastCellJson !== null && j !== lastCellJson && lastCellJson !== 'reset') {
+      $('ceSaved').classList.add('show'); clearTimeout(flashSaved.t);
+      flashSaved.t = setTimeout(() => $('ceSaved').classList.remove('show'), 1200);
+    }
+    lastCellJson = j;
+  }
+
+  // ---------- Événements ----------
+  const checkedParts = (sel) => { const o = {}; document.querySelectorAll(sel).forEach(i => o[i.value] = i.checked); return o; };
+  const fmtDate = (t) => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  $('evName').oninput = (e) => { clearTimeout($('evName').t); $('evName').t = setTimeout(() => send({ t: 'eventName', name: e.target.value }), 300); };
+  $('evSave').onclick = () => {
+    const name = $('evName').value.trim();
+    if (!name) { $('evName').focus(); return toast('Donnez un nom à l\'événement'); }
+    const exists = (ST.events || []).some(e => e.name.toLowerCase() === name.toLowerCase());
+    if (exists && !confirm(`« ${name} » existe déjà. Le remplacer ?`)) return;
+    send({ t: 'eventSave', name, parts: checkedParts('#evSaveParts input') });
+    toast('Événement enregistré');
+  };
+  let evKey = '';
+  function renderEvents() {
+    const key = JSON.stringify([ST.events, ST.show.eventName]);
+    if (key === evKey) return; evKey = key;
+    if (document.activeElement !== $('evName')) $('evName').value = ST.show.eventName || '';
+    const list = ST.events || [];
+    $('evList').innerHTML = list.length ? '' : '<div class="hint">Aucun événement enregistré pour l\'instant.</div>';
+    list.forEach(ev => {
+      const row = document.createElement('div');
+      row.className = 'evitem' + (ev.name === ST.show.eventName ? ' cur' : '');
+      const what = [ev.cells !== null ? `${ev.cells} preset(s)` : null, ev.hasColors ? 'couleurs' : null, ev.hasQr ? 'QR' : null, ev.hasTexts ? 'textes' : null].filter(Boolean).join(' · ');
+      row.innerHTML = `<div><b>${esc(ev.name)}</b><div class="meta">${esc(fmtDate(ev.savedAt))} · ${esc(what)}</div></div><span class="sp"></span>
+        <button class="sm">Charger</button><button class="sm danger">Supprimer</button>`;
+      const [load, del] = row.querySelectorAll('button');
+      load.onclick = () => {
+        if (!confirm(`Charger « ${ev.name} » ? Les parties cochées de la conduite actuelle seront remplacées.`)) return;
+        send({ t: 'eventLoad', file: ev.file, parts: checkedParts('.evLoadPart') }); toast('Événement chargé');
+      };
+      del.onclick = () => { if (confirm(`Supprimer « ${ev.name} » ? (les médias ne sont pas supprimés)`)) send({ t: 'eventDelete', file: ev.file }); };
+      $('evList').append(row);
+    });
+  }
+
+  // ---------- Export .zip ----------
+  function exportInfo() {
+    if (!ST) return;
+    const used = new Set();
+    Object.values(ST.show.grid.cells).forEach(c => { if (c.preset && c.preset.media && !c.keepMedia) used.add(c.preset.media); });
+    if (ST.show.qr.logo) used.add(ST.show.qr.logo);
+    const choice = document.querySelector('input[name=exMedia]:checked').value;
+    const list = choice === 'all' ? ST.media : choice === 'none' ? [] : ST.media.filter(m => used.has(m.name));
+    $('exInfo').textContent = `${list.length} média(s) · environ ${fmtSize(list.reduce((a, m) => a + m.size, 0) + 20000)}`;
+  }
+  document.querySelectorAll('input[name=exMedia]').forEach(r => r.onchange = exportInfo);
+  $('exBtn').onclick = async () => {
+    $('exBtn').disabled = true; $('exBtn').textContent = 'Préparation du zip…';
+    try {
+      const r = await fetch('/api/export', { method: 'POST', headers: { 'x-admin-password': password, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: $('evName').value || ST.show.eventName, parts: checkedParts('#exParts input'), media: document.querySelector('input[name=exMedia]:checked').value }) });
+      if (!r.ok) throw new Error((await r.json()).error);
+      const cd = r.headers.get('Content-Disposition') || '';
+      const name = decodeURIComponent((/filename="([^"]+)"/.exec(cd) || [])[1] || 'phonelight.zip');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+      toast('Export téléchargé');
+    } catch (e) { toast('Export impossible : ' + e.message); }
+    $('exBtn').disabled = false; $('exBtn').textContent = '⬇ Exporter le .zip';
+  };
+
+  // ---------- Import .zip (2 étapes : analyse puis application des cases cochées) ----------
+  let importInfo = null;
+  $('imPick').onclick = () => $('imFile').click();
+  $('imFile').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('imPick').textContent = 'Analyse du fichier…'; $('imPick').disabled = true;
+    try {
+      const r = await fetch('/api/import/inspect', { method: 'POST', headers: { 'x-admin-password': password }, body: f });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      importInfo = j;
+      $('imSummary').innerHTML = `<b>${esc(j.name || f.name)}</b>${j.savedAt ? ' · exporté le ' + esc(fmtDate(j.savedAt)) : ''} · ${j.cells} preset(s) · ${j.media.length} média(s)`;
+      const labels = { grid: 'Grille & presets', colors: 'Couleurs', qr: 'QR code', texts: 'Textes' };
+      $('imParts').innerHTML = '<span class="hint">Charger :</span>' + Object.entries(j.parts).filter(([, v]) => v)
+        .map(([k]) => `<label><input type="checkbox" value="${k}" checked> ${labels[k]}</label>`).join('');
+      $('imMedia').innerHTML = j.media.length ? j.media.map(m => `<label><input type="checkbox" value="${esc(m.name)}" checked> ${esc(m.name)} <span class="hint">${fmtSize(m.size)}</span>${m.exists ? ' <span class="tag">existe déjà</span>' : ''}</label>`).join('')
+        : '<span class="hint">Aucun média dans ce fichier.</span>';
+      $('imPanel').style.display = 'block';
+    } catch (err) { toast('Import impossible : ' + err.message); }
+    $('imPick').textContent = 'Choisir un autre fichier .zip…'; $('imPick').disabled = false;
+  };
+  $('imAll').onclick = () => document.querySelectorAll('#imMedia input').forEach(i => i.checked = true);
+  $('imNone').onclick = () => document.querySelectorAll('#imMedia input').forEach(i => i.checked = false);
+  $('imApply').onclick = async () => {
+    if (!importInfo) return;
+    const parts = { grid: false, colors: false, qr: false, texts: false };
+    document.querySelectorAll('#imParts input').forEach(i => parts[i.value] = i.checked);
+    const media = [...document.querySelectorAll('#imMedia input:checked')].map(i => i.value);
+    const r = await fetch('/api/import/apply', { method: 'POST', headers: { 'x-admin-password': password, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: importInfo.id, parts, media, overwrite: $('imOverwrite').checked, saveAsEvent: $('imSaveEv').checked }) });
+    const j = await r.json();
+    if (!r.ok) return toast('Import impossible : ' + j.error);
+    toast(`Import terminé : ${j.imported} média(s) ajouté(s)${j.skipped ? `, ${j.skipped} déjà présent(s) conservé(s)` : ''}`);
+    $('imPanel').style.display = 'none'; importInfo = null; $('imPick').textContent = 'Choisir un fichier .zip…';
+  };
+
+  // ---------- Page Live ----------
+  $('livePinSave').onclick = () => {
+    const pin = $('livePin').value.replace(/\D/g, '');
+    if (pin.length < 4) return toast('Le code doit faire au moins 4 chiffres');
+    send({ t: 'liveSettings', pin }); toast('Code PIN changé : les tablettes devront le ressaisir');
+  };
+  $('livePerms').addEventListener('change', () => send({ t: 'liveSettings', live: checkedParts('#livePerms input') }));
+  let liveUrlDrawn = '';
+  function renderLive() {
+    const url = qrUrl().replace(/\/?$/, '/') + 'live';
+    $('liveUrl').textContent = url;
+    if (url !== liveUrlDrawn) { liveUrlDrawn = url; try { PLQR.draw($('liveQr'), url, { px: 220 }); } catch {} }
+    if (document.activeElement !== $('livePin')) $('livePin').value = ST.show.settings.livePin || '';
+    const perms = ST.show.settings.live || {};
+    document.querySelectorAll('#livePerms input').forEach(i => i.checked = !!perms[i.value]);
+    $('liveCount').textContent = ST.liveCount ? `${ST.liveCount} tablette(s) connectée(s)` : 'aucune tablette connectée';
+  }
+
+  // ---------- Clavier ----------
+  const FXKEYS = {}; EFFECTS.forEach(fx => FXKEYS[fx.key.toLowerCase()] = fx.id);
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) || !S) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$('tab-live').classList.contains('on') && !($('tab-draw').classList.contains('on') && e.key.toLowerCase() === 'd') && e.key !== 'Escape') return;
+    const k = e.key.toLowerCase();
+    if (k >= '1' && k <= '9') colorSend(+k - 1);
+    else if (k === '0' || k === 'b') set({ dim: 0 });
+    else if (k === 'f') set({ dim: 1 });
+    else if (k === ' ') { e.preventDefault(); if (!e.repeat) flashOn(); }
+    else if (k === 'arrowup') { e.preventDefault(); set({ dim: Math.min(1, Math.round((S.dim + 0.1) * 10) / 10) }); }
+    else if (k === 'arrowdown') { e.preventDefault(); set({ dim: Math.max(0, Math.round((S.dim - 0.1) * 10) / 10) }); }
+    else if (k === 'arrowright') { e.preventDefault(); set({ speed: Math.min(4, +(S.speed * 1.25).toFixed(2)) }); }
+    else if (k === 'arrowleft') { e.preventDefault(); set({ speed: Math.max(0.1, +(S.speed / 1.25).toFixed(2)) }); }
+    else if (FXKEYS[k]) set({ effect: FXKEYS[k], ...(FXKEYS[k].startsWith('strobe') && !S.dim ? { dim: 1 } : {}) }, true);
+    else if (k === 't') set({ torch: !S.torch });
+    else if (k === 'd') draw();
+    else if (k === 'escape') { if ($('qrFull').style.display === 'flex') return $('qrFull').click(); send({ t: 'clearWinners' }); set({ message: '' }); $('message').value = ''; }
+  });
+  document.addEventListener('keyup', (e) => { if (e.key === ' ') flashOff(); });
+
+  // ---------- Rendu ----------
+  function fillSelect(sel, list, value, empty = '— aucun —') {
+    const html = `<option value="">${empty}</option>` + list.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+    if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; }
+    if (document.activeElement !== sel) sel.value = value || '';
+  }
+  function render(m) {
+    const first = !ST;
+    ST = m; S = m.s; offset = m.now - Date.now();
+    const L = m.latency;
+    $('lat').textContent = L && L.n ? `latence ${L.median} ms · 90 % < ${L.p90} ms` : 'latence —';
+    $('count').textContent = m.count;
+    $('srcPill').hidden = !m.artnet;
+    $('srcAdmin').classList.toggle('on', m.source === 'admin');
+    $('srcArt').classList.toggle('on', m.source === 'artnet');
+    $('winners').innerHTML = m.winners.map(w => `<span>${w.code}</span>`).join('');
+    $('pastInfo').textContent = m.pastWinners ? `${m.pastWinners} gagnant(s) déjà tiré(s)` : '';
+    if (document.activeElement !== $('message')) $('message').value = S.message || '';
+    renderSwatches(); renderGrid(); renderMedia(); drawControls();
+    $('preloadChk').checked = !!m.show.settings.preload;
+    if (document.activeElement !== $('colorFade')) { $('colorFade').value = Math.round((m.show.settings.colorFade || 0) * 10); $('colorFadeV').textContent = (m.show.settings.colorFade || 0) + ' s'; }
+    if (document.activeElement !== $('gCols')) $('gCols').value = m.show.grid.cols;
+    if (document.activeElement !== $('gRows')) $('gRows').value = m.show.grid.rows;
+    fillQRForm(); renderNetwork(); renderEvents(); renderLive(); exportInfo(); flashSaved();
+    const host = m.ips[0] || 'IP-du-PC';
+    $('oscInfo').innerHTML = m.osc
+      ? `Dans Companion : ajoutez une connexion <b>Generic OSC</b> avec l'hôte <code>${m.ips.map(esc).join('</code> ou <code>') || '127.0.0.1'}</code> (ou <code>127.0.0.1</code> si Companion tourne sur ce PC) et le port <code>${m.osc}</code>. Sur chaque bouton, ajoutez l'action « Send message without arguments » avec l'un des chemins ci-dessous.`
+      : 'OSC désactivé (OSC_PORT=0).';
+    $('httpEx').textContent = `http://${host}:${m.port}/api/osc/preset/1?key=VOTRE_MOT_DE_PASSE`;
+    if (first && $('tab-qr').classList.contains('on')) drawQR();
+  }
+  function drawControls() {
+    if (!S) return;
+    $('dim').value = Math.round(S.dim * 100); $('dimV').textContent = Math.round(S.dim * 100) + ' %';
+    $('speed').value = Math.round(S.speed * 100); $('speedV').textContent = (+S.speed).toFixed(1) + '×';
+    $('torch').classList.toggle('on', !!S.torch);
+    const mv = Math.round((S.master ?? 1) * 100);
+    if (document.activeElement !== $('master')) $('master').value = mv;
+    $('masterV').textContent = mv + ' %';
+    document.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', b.dataset.fx === S.effect));
+    // Vignette du média affiché sur les téléphones (disparaît quand il n'y en a plus)
+    const pm = $('previewMedia');
+    if (pm.dataset.m !== (S.media || '')) {
+      pm.dataset.m = S.media || '';
+      if (S.media) {
+        const video = /\.(mp4|webm|mov)$/i.test(S.media);
+        pm.style.backgroundImage = video ? 'none' : `url('/media/${encodeURIComponent(S.media)}')`;
+        pm.firstElementChild.textContent = (video ? '🎞 ' : '') + S.media;
+        pm.style.display = 'block';
+      } else pm.style.display = 'none';
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Aperçu salle : des téléphones simulés avec le même moteur que la page public.
+  // - affiche aussi les images / vidéos (une par téléphone) et le message ;
+  // - si un plan de salle est activé, les téléphones sont placés dans les zones,
+  //   ce qui montre les vagues et les couleurs par zone comme en vrai.
+  // ---------------------------------------------------------------------------
+  const pv = $('preview'), pctx = pv.getContext('2d');
+  const pvFader = new PLEngine.Fader();
+  let pvPhones = [], pvKey = '';
+  const mediaCache = {};
+  function mediaSource(name) {
+    if (!name) return null;
+    if (!mediaCache[name]) {
+      const video = /\.(mp4|webm|mov)$/i.test(name);
+      const el = video ? document.createElement('video') : new Image();
+      if (video) { el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true; }
+      el.src = '/media/' + encodeURIComponent(name);
+      if (video) el.play().catch(() => {});
+      mediaCache[name] = { el, video };
+    }
+    const m = mediaCache[name];
+    return (m.video ? m.el.readyState >= 2 : m.el.complete && m.el.naturalWidth) ? m.el : null;
+  }
+  function layoutPreview(w, h) {
+    const plan = ST && ST.show.plan;
+    const zones = plan && plan.enabled && plan.zones.length ? plan.zones : null;
+    const pw = Math.max(9, Math.min(20, w / 46)), ph = pw * 1.75, gap = pw * 0.5;
+    const cols = Math.floor((w - gap) / (pw + gap)), rows = Math.floor((h - gap) / (ph + gap));
+    const ox = (w - (cols * (pw + gap) - gap)) / 2, oy = (h - (rows * (ph + gap) - gap)) / 2;
+    pvPhones = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const nx = cols > 1 ? c / (cols - 1) : 0.5, ny = rows > 1 ? r / (rows - 1) : 0.5;
+      let pos = null;
+      if (zones) {
+        const z = zones.find(z => nx >= z.x && nx <= z.x + z.w && ny >= z.y && ny <= z.y + z.h);
+        if (!z) continue;                       // hors des zones : pas de public
+        pos = { x: nx, y: ny, color: z.color };
+      }
+      pvPhones.push({ x: ox + c * (pw + gap), y: oy + r * (ph + gap), w: pw, h: ph, phase: Math.random(), pos });
+    }
+  }
+  function drawCover(img, x, y, w, h) {
+    const iw = img.videoWidth || img.naturalWidth, ih = img.videoHeight || img.naturalHeight;
+    const k = Math.max(w / iw, h / ih), sw = w / k, sh = h / k;
+    pctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+  }
+  function frame() {
+    requestAnimationFrame(frame);
+    if (!S || !ST) return;
+    const r = pv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    if (!r.width) return;
+    if (pv.width !== Math.round(r.width * dpr) || pv.height !== Math.round(r.height * dpr)) { pv.width = Math.round(r.width * dpr); pv.height = Math.round(r.height * dpr); pvKey = ''; }
+    const key = r.width + 'x' + r.height + JSON.stringify(ST.show.plan.enabled ? ST.show.plan.zones : 0);
+    if (key !== pvKey) { pvKey = key; layoutPreview(r.width, r.height); }
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pctx.fillStyle = '#050409'; pctx.fillRect(0, 0, r.width, r.height);
+    const local = performance.now();
+    pvFader.track(S, local);
+    const base = pvFader.current(local), now = Date.now() + offset;
+    const img = mediaSource(S.media);
+    for (const p of pvPhones) {
+      const o = PLEngine.render(S, base, p.phase, now, p.pos);
+      if (img) {
+        // Comme sur le téléphone : image, teinte de la couleur (multiplication), puis assombrissement
+        drawCover(img, p.x, p.y, p.w, p.h);
+        pctx.globalCompositeOperation = 'multiply';
+        pctx.fillStyle = `rgb(${o.r | 0},${o.g | 0},${o.b | 0})`; pctx.fillRect(p.x, p.y, p.w, p.h);
+        pctx.globalCompositeOperation = 'source-over';
+        pctx.fillStyle = `rgba(0,0,0,${1 - o.level})`; pctx.fillRect(p.x, p.y, p.w, p.h);
+      } else {
+        pctx.fillStyle = `rgb(${o.r * o.level | 0},${o.g * o.level | 0},${o.b * o.level | 0})`;
+        pctx.fillRect(p.x, p.y, p.w, p.h);
+      }
+    }
+    $('pvMsg').textContent = S.message || '';
+    const zonesOn = ST.show.plan && ST.show.plan.enabled && ST.show.plan.zones.length;
+    $('pvInfo').textContent = `${ST.count} téléphone(s) connecté(s)${S.media ? ' · média : ' + S.media : ''}${zonesOn ? ' · placés selon le plan de salle' : ''}`;
+  }
+  requestAnimationFrame(frame);
+  connect();
+})();
+</script>
+</body>
+</html>
